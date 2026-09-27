@@ -112,6 +112,72 @@ static inline int playos_input_button_down(const PlayOSControllerState *state,
     return (state->buttons & button) != 0u;
 }
 
+/* ── Text entry / on-screen keyboard (Sprint 17, ADR-0013) ────────────────
+ *
+ * A client asks for text; playos-overlay renders the keyboard and owns the
+ * edit buffer; only the committed string - and the live changes the requester
+ * mirrors into its own field - come back, and only to the requester. The
+ * compositor accepts a request only from the foreground game or the shell.
+ *
+ * The Wayland transport lives in the raylib PlayOS backend (rcore_playos.c),
+ * which already owns the client's connection and the generated playos-v1
+ * bindings; this API keeps the public surface and the event queue and reaches
+ * the backend through a weak hook. A build without the PlayOS backend (the
+ * desktop SDK profile) reports "unsupported" and delivers no events.
+ */
+
+/** Maximum committed text this API carries (including the NUL). */
+#define PLAYOS_TEXT_MAX 256
+
+/** What the requester asks the overlay to show. */
+typedef struct {
+    const char *prompt;   /**< label above the keyboard; may be NULL/"" */
+    uint32_t    max_len;  /**< maximum committed length; 0 = overlay default */
+    int         masked;   /**< non-zero renders the buffer as dots (passwords) */
+} PlayOSTextRequest;
+
+/** Event kinds delivered by playos_input_poll_text(). */
+typedef enum {
+    PLAYOS_TEXT_EVENT_CHANGED = 1, /**< edit buffer changed; text[] is current */
+    PLAYOS_TEXT_EVENT_COMMITTED,   /**< text[] is final; the request is over */
+    PLAYOS_TEXT_EVENT_CANCELLED,   /**< dismissed without a commit */
+} PlayOSTextEventType;
+
+/** One text-entry event. */
+typedef struct {
+    PlayOSTextEventType type;
+    char                text[PLAYOS_TEXT_MAX]; /**< NUL-terminated when present */
+} PlayOSTextEvent;
+
+/**
+ * Returns 1 if text entry is available on this connection, 0 otherwise
+ * (no PlayOS compositor, or a build without the PlayOS backend).
+ */
+int playos_input_text_supported(void);
+
+/**
+ * Raises the OSK for this client and starts a request. Only one request may be
+ * active at a time; a second call replaces the first.
+ *
+ * @param[in] req  Request fields; copied before return (prompt may be NULL).
+ * @return  0 if the request was sent, -1 if unavailable.
+ */
+int playos_input_request_text(const PlayOSTextRequest *req);
+
+/** Aborts an in-flight request (e.g. the field lost focus). */
+void playos_input_cancel_text(void);
+
+/** Returns 1 while a request is in flight, 0 otherwise. */
+int playos_input_text_active(void);
+
+/**
+ * Polls the next text event.
+ *
+ * @param[out] ev  Destination for the event.
+ * @return  1 if an event was written, 0 when none are pending.
+ */
+int playos_input_poll_text(PlayOSTextEvent *ev);
+
 #ifdef __cplusplus
 }
 #endif

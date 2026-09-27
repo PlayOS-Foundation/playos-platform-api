@@ -82,3 +82,76 @@ playos_input_get_touch_state(PlayOSTouchPoint *points, int max_points)
 }
 #endif
 
+/* ── Text entry / OSK (Sprint 17, ADR-0013) ────────────────────────────────
+ *
+ * The Wayland transport is provided by the raylib PlayOS backend, which owns
+ * the client's connection. The hooks are declared weak so this library keeps
+ * working — reporting "unsupported" and delivering no events — on builds that
+ * do not link the PlayOS backend (the desktop SDK profile, host tests). On
+ * device libraylib defines the strong symbols and the dynamic linker binds
+ * these references to them.
+ */
+#if defined(__GNUC__)
+#define PLAYOS_WEAK __attribute__((weak))
+#else
+#define PLAYOS_WEAK
+#endif
+
+int  playos__platform_text_supported(void) PLAYOS_WEAK;
+int  playos__platform_text_request(const PlayOSTextRequest *req) PLAYOS_WEAK;
+void playos__platform_text_cancel(void) PLAYOS_WEAK;
+int  playos__platform_text_poll(PlayOSTextEvent *ev) PLAYOS_WEAK;
+
+static int g_text_active;
+
+int
+playos_input_text_supported(void)
+{
+    return playos__platform_text_supported
+               ? playos__platform_text_supported()
+               : 0;
+}
+
+int
+playos_input_request_text(const PlayOSTextRequest *req)
+{
+    if (!req || !playos__platform_text_request)
+        return -1;
+
+    if (playos__platform_text_request(req) != 0)
+        return -1;
+
+    g_text_active = 1;
+    return 0;
+}
+
+void
+playos_input_cancel_text(void)
+{
+    if (playos__platform_text_cancel)
+        playos__platform_text_cancel();
+    g_text_active = 0;
+}
+
+int
+playos_input_text_active(void)
+{
+    return g_text_active;
+}
+
+int
+playos_input_poll_text(PlayOSTextEvent *ev)
+{
+    if (!ev || !playos__platform_text_poll)
+        return 0;
+
+    if (!playos__platform_text_poll(ev))
+        return 0;
+
+    if (ev->type == PLAYOS_TEXT_EVENT_COMMITTED ||
+        ev->type == PLAYOS_TEXT_EVENT_CANCELLED)
+        g_text_active = 0;
+
+    return 1;
+}
+
