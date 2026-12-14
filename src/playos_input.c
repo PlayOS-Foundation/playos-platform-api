@@ -13,7 +13,7 @@
 #ifdef PLAYOS_BACKEND_EVDEV
 #include "backends/backend_evdev.h"
 #else
-/* Stub backend — always reports no controller */
+#include "backends/backend_stub.h"
 #endif
 
 /* Reserved button mask: SYSTEM, QUICK_MENU and POWER must never reach

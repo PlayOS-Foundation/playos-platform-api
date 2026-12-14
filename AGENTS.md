@@ -1,6 +1,6 @@
 # AGENTS.md — playos-platform-api
 
-> **Implementation status:** 🟡 Partial implementation — all public headers exist with full declarations. Real implementations: `playos_system.c` (/proc, /sys, env), `playos_storage.c` (per-game paths from `PLAYOS_GAME_ID`), `playos_logging.c` (stderr structured logs), `playos_lifecycle.c` (fd-based lifecycle events), and `playos_input.c` (dispatches to backend). Backends: evdev input backend is fully implemented (device discovery, axis normalization); stub backend exists for dev/testing. Remaining stubs: `playos_audio.c`, `playos_display.c`, `playos_power.c`. CMakeLists.txt builds `libplayos.so`.
+> **Implementation status:** 🟢 Implemented — public ABI v1, library 0.3.0. Real implementations: `playos_system.c` (/proc, /sys, env), `playos_storage.c` (per-game paths from `PLAYOS_GAME_ID`, atomic writes, free space), `playos_logging.c` (structured stderr logs + crash marker), `playos_lifecycle.c` (fd-based lifecycle events), `playos_input.c` (evdev gamepads + controller DB, touch, OSK text entry), `playos_audio.c` (system master volume/mute via the ALSA mixer), `playos_power.c` (battery/thermal sysfs + perf-profile IPC), `playos_display.c` (backlight read/write). Stubs by design: `playos_display_get_info()` and `playos_display_set_vsync()` (the compositor owns display policy). Audio playback is not in libplayos — apps use their own audio framework. Backends: evdev (device) and stub (host/desktop). CMake builds `libplayos.so`; host tests: `test_power`, `test_gamepad_db`.
 
 This repository contains **libplayos** — the public C ABI that game developers use to interact with the PlayOS runtime. It is the only interface games are allowed to use; they must not call into the compositor, init, or shell directly.
 
@@ -15,30 +15,34 @@ Before touching any header or source file, read:
 ```
 include/playos/
 ├── playos.h            ← Master include (include this, not individual headers)
-├── playos_system.h     ← Init / shutdown / version
+├── playos_system.h     ← API version + OS/device/CPU/GPU/memory/locale info
 ├── playos_lifecycle.h  ← Lifecycle events (fd-based)
-├── playos_input.h      ← Gamepad, button bitmasks, axis arrays
-├── playos_display.h    ← Display info queries
-├── playos_storage.h    ← Save-game paths, quota
-├── playos_audio.h      ← Audio stream open/write/close
-├── playos_power.h      ← Battery, TDP, suspend hint
-└── playos_logging.h    ← Structured log output
+├── playos_input.h      ← Gamepad, button bitmasks, axes, touch, OSK text entry
+├── playos_display.h    ← Backlight brightness; get_info/set_vsync stubs
+├── playos_storage.h    ← Per-game paths, atomic writes, free space
+├── playos_audio.h      ← System master volume/mute (ALSA mixer)
+├── playos_power.h      ← Battery, thermal state, performance profile
+└── playos_logging.h    ← Structured log output + crash marker
 
 src/
-├── playos_system.c     ← Stub implementation
-├── playos_lifecycle.c
-├── playos_input.c       ← Dispatches to configured backend (strips reserved buttons for games)
-├── playos_display.c
-├── playos_storage.c
-├── playos_audio.c
-├── playos_power.c
-├── playos_logging.c
+├── playos_system.c     ← /proc, /sys, env
+├── playos_lifecycle.c  ← Lifecycle events over PLAYOS_LIFECYCLE_FD
+├── playos_input.c      ← Dispatches to configured backend (strips reserved buttons)
+├── playos_display.c    ← Sysfs backlight; get_info/set_vsync remain stubs
+├── playos_storage.c    ← Per-game paths from PLAYOS_GAME_ID
+├── playos_audio.c      ← ALSA mixer master volume/mute
+├── playos_power.c      ← Battery/thermal sysfs + perf profile via IPC
+├── playos_logging.c    ← Structured stderr logs + crash marker
 └── backends/
     ├── backend_stub.c   / backend_stub.h   ← No-op backend (testing / host dev)
-    └── backend_evdev.c  / backend_evdev.h  ← Real evdev input backend for ROG Ally
+    ├── backend_evdev.c  / backend_evdev.h  ← Real evdev input backend for ROG Ally
+    └── gamecontrollerdb.inc + gamepad_db.* ← Controller mapping database
 
 tests/
-└── CMakeLists.txt
+├── test_power.c        ← power info + profile
+├── test_gamepad_db.c   ← controller DB
+├── test_desktop_shim.c ← desktop/stub profile
+└── input/              ← input tests
 
 CMakeLists.txt
 ```
