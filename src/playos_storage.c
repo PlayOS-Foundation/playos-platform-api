@@ -76,6 +76,36 @@ static void ensure_dir(const char *path)
     (void)mkdir(buf, 0755);
 }
 
+static int valid_profile_id(const char *id)
+{
+    size_t len;
+
+    if (!id || !id[0])
+        return 0;
+    len = strlen(id);
+    if (len > 32)
+        return 0;
+    if (!((id[0] >= 'a' && id[0] <= 'z') ||
+          (id[0] >= '0' && id[0] <= '9')))
+        return 0;
+    for (size_t i = 1; i < len; i++) {
+        char c = id[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              c == '.' || c == '_' || c == '-'))
+            return 0;
+    }
+    return 1;
+}
+
+static const char *active_profile(void)
+{
+    const char *pid = getenv("PLAYOS_PROFILE_ID");
+
+    if (pid && valid_profile_id(pid))
+        return pid;
+    return NULL;
+}
+
 static void init_paths(void)
 {
     if (g_paths_initialized)
@@ -92,12 +122,31 @@ static void init_paths(void)
     if (!game_id || game_id[0] == '\0')
         return; /* Not a game process — per-game paths remain empty */
 
+    const char *profile = active_profile();
+    if (!profile)
+        profile = "default";
+
     snprintf(g_install_path, sizeof(g_install_path),
              "%s/games/%s", root, game_id);
-    snprintf(g_saves_path, sizeof(g_saves_path),
-             "%s/saves/%s", root, game_id);
-    snprintf(g_cache_path, sizeof(g_cache_path),
-             "%s/cache/%s", root, game_id);
+
+    /* playos-init passes authoritative paths at launch; a stub/desktop
+     * process derives the same profile layout from PLAYOS_PROFILE_ID. */
+    {
+        const char *env_saves = getenv("PLAYOS_SAVE_PATH");
+        const char *env_cache = getenv("PLAYOS_CACHE_PATH");
+
+        if (env_saves && env_saves[0])
+            snprintf(g_saves_path, sizeof(g_saves_path), "%s", env_saves);
+        else
+            snprintf(g_saves_path, sizeof(g_saves_path),
+                     "%s/profiles/%s/saves/%s", root, profile, game_id);
+
+        if (env_cache && env_cache[0])
+            snprintf(g_cache_path, sizeof(g_cache_path), "%s", env_cache);
+        else
+            snprintf(g_cache_path, sizeof(g_cache_path),
+                     "%s/profiles/%s/cache/%s", root, profile, game_id);
+    }
 
     /* A game writes here without asking, so make sure they exist. */
     ensure_dir(g_install_path);
@@ -127,6 +176,38 @@ const char *playos_storage_get_games_path(void)
 {
     init_paths();
     return g_games_path;
+}
+
+const char *playos_storage_get_profile_id(void)
+{
+    const char *pid = getenv("PLAYOS_PROFILE_ID");
+
+    return (pid && valid_profile_id(pid)) ? pid : NULL;
+}
+
+int playos_storage_get_profile_dir(const char *profile_id, char *out,
+                                   size_t outsz)
+{
+    int n;
+
+    if (!out || outsz == 0 || !valid_profile_id(profile_id))
+        return -1;
+    n = snprintf(out, outsz, "%s/profiles/%s", storage_root(), profile_id);
+    if (n < 0 || (size_t)n >= outsz)
+        return -1;
+    return 0;
+}
+
+const char *playos_storage_get_screenshots_path(void)
+{
+    static char path[512];
+    const char *profile = active_profile();
+
+    if (!profile)
+        profile = "default";
+    snprintf(path, sizeof(path), "%s/profiles/%s/screenshots",
+             storage_root(), profile);
+    return path;
 }
 
 int64_t playos_storage_free_bytes(void)

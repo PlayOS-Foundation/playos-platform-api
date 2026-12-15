@@ -26,3 +26,18 @@ if(PLAYOS_BACKEND STREQUAL "stub" AND UNIX AND NOT APPLE)
     target_link_libraries(test_desktop_shim PRIVATE playos)
     add_test(NAME test_desktop_shim COMMAND test_desktop_shim)
 endif()
+
+# Sprint 21: profile-aware storage paths (stub backend exercises the XDG root)
+if(PLAYOS_BACKEND STREQUAL "stub" AND UNIX AND NOT APPLE)
+    add_executable(test_storage test_storage.c)
+    target_link_libraries(test_storage PRIVATE playos)
+    add_test(NAME test_storage COMMAND test_storage)
+
+    add_executable(test_storage_profile test_storage_profile.c)
+    target_link_libraries(test_storage_profile PRIVATE playos)
+    add_test(NAME test_storage_profile COMMAND test_storage_profile)
+
+    add_executable(test_storage_env test_storage_env.c)
+    target_link_libraries(test_storage_env PRIVATE playos)
+    add_test(NAME test_storage_env COMMAND test_storage_env)
+endif()

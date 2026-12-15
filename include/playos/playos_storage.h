@@ -4,9 +4,11 @@
  * All path functions return strings valid for the process lifetime.
  * Never free() the returned pointers.
  *
- * Per-game paths are derived from PLAYOS_GAME_ID set by playos-init at launch.
- * Games are isolated to their own save and cache directories — they cannot
- * construct or access another game's paths through this API.
+ * Per-game paths are derived from PLAYOS_GAME_ID and the active profile
+ * (PLAYOS_PROFILE_ID / PLAYOS_SAVE_PATH / PLAYOS_CACHE_PATH) set by
+ * playos-init at launch. Games are isolated to their own save and cache
+ * directories in the active profile — they cannot construct or access another
+ * game's or another profile's paths through this API.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -31,7 +33,7 @@ const char *playos_storage_get_install_path(void);
 
 /**
  * Read-write path to the game's save data directory.
- * e.g. /data/saves/com.example.game
+ * e.g. /data/profiles/<profile-id>/saves/com.example.game
  * The directory is created by playos-init before the game is launched.
  *
  * @return  Null-terminated path string, or NULL if unavailable.
@@ -40,7 +42,7 @@ const char *playos_storage_get_saves_path(void);
 
 /**
  * Read-write path to the game's cache directory.
- * e.g. /data/cache/com.example.game
+ * e.g. /data/profiles/<profile-id>/cache/com.example.game
  * Cache data may be cleared by the user at any time. Do not store
  * save data or user progress here.
  *
@@ -53,6 +55,28 @@ const char *playos_storage_get_cache_path(void);
  * Returns -1 on error.
  */
 int64_t playos_storage_free_bytes(void);
+
+/**
+ * The active local profile id from PLAYOS_PROFILE_ID, or NULL when unset.
+ * Sprint 21 — local user profiles.
+ */
+const char *playos_storage_get_profile_id(void);
+
+/**
+ * Build the profile root directory for `profile_id` into `out`.
+ * Validates `profile_id` against [a-z0-9][a-z0-9._-]{0,31} and rejects
+ * traversal; writes <storage_root>/profiles/<profile_id> with no trailing
+ * slash. Returns 0 on success, -1 on invalid id/overflow.
+ */
+int playos_storage_get_profile_dir(const char *profile_id, char *out,
+                                   size_t outsz);
+
+/**
+ * Path to the active profile's screenshots directory, or NULL when the
+ * profile id is invalid/unavailable.
+ * e.g. /data/profiles/<profile-id>/screenshots
+ */
+const char *playos_storage_get_screenshots_path(void);
 
 /**
  * Atomically replace dst_path with src_path using a filesystem rename.
