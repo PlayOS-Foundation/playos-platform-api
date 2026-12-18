@@ -1,9 +1,10 @@
 /**
  * playos_display.c — Display information and backlight control
  *
- * get_info()/set_vsync() remain stubs (the compositor owns display policy);
- * this file now also implements sysfs backlight read/write for the trusted
- * shell's Settings -> Display brightness gauge.
+ * get_info() reads the connected DRM connector's EDID preferred timing;
+ * set_vsync() remains a stub (the compositor owns display policy); this file
+ * also implements sysfs backlight read/write for the trusted shell's
+ * Settings -> Display brightness gauge.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -126,11 +127,96 @@ static int backlight_discover(void)
 
 /* ── Public API ───────────────────────────────────────────────────────────── */
 
+static int
+display_parse_edid(const unsigned char *edid, size_t len,
+                   PlayOSDisplayInfo *info)
+{
+    /* The first detailed timing descriptor is the preferred mode (the one
+     * the compositor selects); the EDID DTD carries pixel clock, active
+     * resolution and blanking, enough to derive the refresh rate. */
+    for (int off = 54; off <= 108; off += 18) {
+        const unsigned char *d = edid + off;
+        unsigned int pclk_khz;
+        int ha, hb, va, vb, htotal, vtotal;
+        double refresh;
+
+        if ((size_t)(off + 18) > len)
+            break;
+        pclk_khz = (unsigned int)d[0] | ((unsigned int)d[1] << 8);
+        if (pclk_khz == 0)
+            continue;
+        ha = (int)d[2] | ((int)(d[4] & 0xF0) << 4);
+        hb = (int)d[3] | ((int)(d[4] & 0x0F) << 8);
+        va = (int)d[5] | ((int)(d[7] & 0xF0) << 4);
+        vb = (int)d[6] | ((int)(d[7] & 0x0F) << 8);
+        htotal = ha + hb;
+        vtotal = va + vb;
+        if (ha <= 0 || va <= 0 || htotal <= 0 || vtotal <= 0)
+            continue;
+        refresh = (double)(pclk_khz * 1000U)
+                / ((double)htotal * (double)vtotal);
+        if (refresh <= 0.0 || refresh > 1000.0)
+            continue;
+        info->width = ha;
+        info->height = va;
+        info->refresh_rate = (float)refresh;
+        info->scale = 1.0f;
+        info->orientation = ha >= va ? 0 : 1;
+        info->hdr_supported = 0;
+        return 0;
+    }
+    return -1;
+}
+
 int playos_display_get_info(PlayOSDisplayInfo *info)
 {
+    DIR *d;
+    struct dirent *e;
+    int result = -1;
+
     if (!info) return -1;
     memset(info, 0, sizeof(*info));
-    return -1;
+
+    d = opendir("/sys/class/drm");
+    if (!d)
+        return -1;
+    while ((e = readdir(d)) != NULL) {
+        char status_path[320];
+        char edid_path[320];
+        char status[32];
+        unsigned char edid[256];
+        FILE *f;
+        size_t n;
+
+        if (strncmp(e->d_name, "card", 4) != 0 || !strchr(e->d_name, '-'))
+            continue;
+        snprintf(status_path, sizeof(status_path),
+                 "/sys/class/drm/%s/status", e->d_name);
+        f = fopen(status_path, "r");
+        if (!f)
+            continue;
+        status[0] = '\0';
+        if (!fgets(status, sizeof(status), f)) {
+            fclose(f);
+            continue;
+        }
+        fclose(f);
+        if (strncmp(status, "connected", 9) != 0)
+            continue;
+        snprintf(edid_path, sizeof(edid_path),
+                 "/sys/class/drm/%s/edid", e->d_name);
+        f = fopen(edid_path, "rb");
+        if (!f)
+            continue;
+        n = fread(edid, 1, sizeof(edid), f);
+        fclose(f);
+        if (n >= 128 && display_parse_edid(edid, n, info) == 0) {
+            result = 0;
+            break;
+        }
+    }
+    closedir(d);
+    return result;
 }
 
 int playos_display_set_vsync(int enabled)

@@ -25,10 +25,12 @@ typedef struct {
 } PlayOSDisplayInfo;
 
 /**
- * Fills *info with current display properties.
+ * Fills *info with current display properties from the connected DRM
+ * connector's EDID preferred timing (width, height, refresh rate); scale is
+ * 1.0 and orientation follows aspect. hdr_supported is 0 (post-MVP).
  *
  * @param[out] info  Destination for display information.
- * @return  0 on success, -1 on error.
+ * @return  0 on success, -1 if no connected connector/EDID is available.
  */
 int playos_display_get_info(PlayOSDisplayInfo *info);
 
