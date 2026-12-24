@@ -218,13 +218,14 @@ static int frame_recv_json(int fd, char **body)
         free(frame);
         return -1;
     }
-    char *out = malloc(frame->length + 1);
+    uint32_t len = frame->length;
+    char *out = malloc(len + 1);
     if (!out) { free(frame); return -1; }
-    memcpy(out, frame->body, frame->length);
-    out[frame->length] = '\0';
+    memcpy(out, frame->body, len);
+    out[len] = '\0';
     free(frame);
     *body = out;
-    return (int)frame->length;
+    return (int)len;
 }
 
 static void set_timeouts(int fd, int timeout_ms)
