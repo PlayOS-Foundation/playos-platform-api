@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.18)
 project(playos-platform-api
-    VERSION 0.3.0
+    VERSION 0.4.0
     DESCRIPTION "PlayOS public libplayos C ABI and engine adapters"
     LANGUAGES C CXX
 )
@@ -30,9 +30,18 @@ target_include_directories(playos
         $<INSTALL_INTERFACE:include>
 )
 
+# Canonical IPC framing (playos-init/ipc) — reused, never duplicated.
+set(PLAYOS_IPC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../playos-init/ipc"
+    CACHE PATH "Path to canonical playos-init IPC framing sources")
+target_sources(playos PRIVATE
+    src/playos_account.c
+    ${PLAYOS_IPC_DIR}/ipc_framing.c
+)
+target_include_directories(playos PRIVATE ${PLAYOS_IPC_DIR})
+
 set_target_properties(playos PROPERTIES
     SOVERSION 0
-    VERSION   0.3.0
+    VERSION   0.4.0
     OUTPUT_NAME playos
 )
 

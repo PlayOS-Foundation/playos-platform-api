@@ -1,6 +1,6 @@
 # AGENTS.md — playos-platform-api
 
-> **Implementation status:** 🟢 Implemented — public ABI v1, library 0.3.0. Real implementations: `playos_system.c` (/proc, /sys, env), `playos_storage.c` (per-game paths from `PLAYOS_GAME_ID`, atomic writes, free space), `playos_logging.c` (structured stderr logs + crash marker), `playos_lifecycle.c` (fd-based lifecycle events), `playos_input.c` (evdev gamepads + controller DB, touch, OSK text entry), `playos_audio.c` (system master volume/mute via the ALSA mixer), `playos_power.c` (battery/thermal sysfs + perf-profile IPC), `playos_display.c` (EDID preferred timing for display info, backlight read/write). `playos_display_set_vsync()` remains a stub by design (the compositor owns display policy). Audio playback is not in libplayos — apps use their own audio framework. Backends: evdev (device) and stub (host/desktop). CMake builds `libplayos.so`; host tests: `test_power`, `test_gamepad_db`.
+> **Implementation status:** 🟢 Implemented — public ABI v1, library 0.4.0 (Sprint 25 account API added). Real implementations: `playos_system.c` (/proc, /sys, env), `playos_storage.c` (per-game paths from `PLAYOS_GAME_ID`, atomic writes, free space), `playos_logging.c` (structured stderr logs + crash marker), `playos_lifecycle.c` (fd-based lifecycle events), `playos_input.c` (evdev gamepads + controller DB, touch, OSK text entry), `playos_audio.c` (system master volume/mute via the ALSA mixer), `playos_power.c` (battery/thermal sysfs + perf-profile IPC), `playos_display.c` (EDID preferred timing for display info, backlight read/write), `playos_account.c` (Sprint 25: `PLAYOS_ACCOUNT_FD` tickets + `account.sock` link management). `playos_display_set_vsync()` remains a stub by design (the compositor owns display policy). Audio playback is not in libplayos — apps use their own audio framework. Backends: evdev (device) and stub (host/desktop). CMake builds `libplayos.so`; host tests: `test_power`, `test_gamepad_db`, `test_account`, storage/desktop suites.
 
 This repository contains **libplayos** — the public C ABI that game developers use to interact with the PlayOS runtime. It is the only interface games are allowed to use; they must not call into the compositor, init, or shell directly.
 
@@ -77,7 +77,7 @@ cmake -B build -DPLAYOS_BACKEND=evdev
 cmake --build build
 ```
 
-Current version: **0.3.0** (bumped from 0.2.0 after Sprint 5 shell integration).
+Current version: **0.4.0** (bumped from 0.2.0 after Sprint 5 shell integration).
 
 ## What NOT to Do
 

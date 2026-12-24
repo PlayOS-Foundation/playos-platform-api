@@ -41,3 +41,7 @@ if(PLAYOS_BACKEND STREQUAL "stub" AND UNIX AND NOT APPLE)
     target_link_libraries(test_storage_env PRIVATE playos)
     add_test(NAME test_storage_env COMMAND test_storage_env)
 endif()
+
+add_executable(test_account test_account.c)
+target_link_libraries(test_account PRIVATE playos)
+add_test(NAME test_account COMMAND test_account)
