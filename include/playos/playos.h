@@ -9,7 +9,7 @@
 #define PLAYOS_H
 
 #define PLAYOS_API_VERSION_MAJOR  0
-#define PLAYOS_API_VERSION_MINOR  4
+#define PLAYOS_API_VERSION_MINOR  6
 #define PLAYOS_API_VERSION_PATCH  0
 
 /** Integer ABI version. Increment on breaking changes. */
@@ -24,5 +24,6 @@
 #include "playos_power.h"
 #include "playos_logging.h"
 #include "playos_account.h"
+#include "playos_device.h"
 
 #endif /* PLAYOS_H */

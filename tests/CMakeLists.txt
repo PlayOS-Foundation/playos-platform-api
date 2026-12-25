@@ -45,3 +45,8 @@ endif()
 add_executable(test_account test_account.c)
 target_link_libraries(test_account PRIVATE playos)
 add_test(NAME test_account COMMAND test_account)
+
+add_executable(test_device test_device.c)
+target_include_directories(test_device PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_device PRIVATE playos)
+add_test(NAME test_device COMMAND test_device)
