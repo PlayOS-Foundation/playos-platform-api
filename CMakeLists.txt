@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.18)
 project(playos-platform-api
-    VERSION 0.6.0
+    VERSION 0.7.0
     DESCRIPTION "PlayOS public libplayos C ABI and engine adapters"
     LANGUAGES C CXX
 )
@@ -36,13 +36,14 @@ set(PLAYOS_IPC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../playos-init/ipc"
     CACHE PATH "Path to canonical playos-init IPC framing sources")
 target_sources(playos PRIVATE
     src/playos_account.c
+    src/playos_cloud.c
     ${PLAYOS_IPC_DIR}/ipc_framing.c
 )
 target_include_directories(playos PRIVATE ${PLAYOS_IPC_DIR})
 
 set_target_properties(playos PROPERTIES
     SOVERSION 0
-    VERSION   0.6.0
+    VERSION   0.7.0
     OUTPUT_NAME playos
 )
 
@@ -74,6 +75,10 @@ find_library(ALSA_LIBRARY asound REQUIRED)
 find_path(ALSA_INCLUDE_DIR alsa/asoundlib.h REQUIRED)
 target_include_directories(playos PRIVATE ${ALSA_INCLUDE_DIR})
 target_link_libraries(playos PRIVATE ${ALSA_LIBRARY})
+
+# ── libcurl (Sprint 112 cloud services transport) ──────────────────────────
+find_package(CURL REQUIRED)
+target_link_libraries(playos PRIVATE CURL::libcurl)
 
 # ── Install rules ───────────────────────────────────────────────────────────
 include(GNUInstallDirs)

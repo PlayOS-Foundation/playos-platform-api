@@ -22,6 +22,7 @@
 #include <unistd.h>
 
 #include "ipc.h"
+#include "playos_internal.h"
 
 #define ACCOUNT_SOCK_DEFAULT "/run/playos/account.sock"
 
@@ -318,7 +319,11 @@ int playos_account_supported(void)
     return access(account_sock_path(), F_OK) == 0 ? 1 : 0;
 }
 
-int playos_account_ticket(const char *service, char *ticket_out, size_t ticket_len)
+int playos__account_cloud_ticket(const char *service,
+                                 char *ticket_out, size_t ticket_len,
+                                 char *base_out, size_t base_len,
+                                 char *title_out, size_t title_len,
+                                 int require_cloud)
 {
     if (!valid_service(service) || !ticket_out || ticket_len == 0) return -EINVAL;
     int fd = account_fd();
@@ -342,9 +347,48 @@ int playos_account_ticket(const char *service, char *ticket_out, size_t ticket_l
         rc = map_error(ecode);
     } else if (json_get_string(body, "ticket", ticket_out, ticket_len) != 0) {
         rc = -EIO;
+    } else if (base_out && base_len > 0) {
+        base_out[0] = '\0';
+        if (title_out && title_len > 0) title_out[0] = '\0';
+        int ok_base = json_get_string(body, "base_url", base_out, base_len) == 0;
+        int ok_title = !title_out || title_len == 0 ||
+                       json_get_string(body, "title", title_out, title_len) == 0;
+        if (require_cloud && (!ok_base || !ok_title)) rc = -ENOTSUP;
     }
     free(body);
     return rc;
+}
+
+int playos__account_shell_service_ticket(const char *profile_id,
+                                         const char *service,
+                                         const char *title,
+                                         char *ticket_out, size_t ticket_len,
+                                         char *base_out, size_t base_len)
+{
+    if (!valid_profile(profile_id) || !valid_service(service) ||
+        !valid_profile(title) || !ticket_out || ticket_len == 0)
+        return -EINVAL;
+    char req[384], resp[4096];
+    snprintf(req, sizeof(req),
+             "{\"v\":1,\"type\":\"ServiceTicket\",\"profile_id\":\"%s\","
+             "\"service\":\"%s\",\"title\":\"%s\"}",
+             profile_id, service, title);
+    int rc = account_request(req, resp, sizeof(resp), 5000);
+    if (rc != 0) return rc;
+    if (json_get_string(resp, "ticket", ticket_out, ticket_len) != 0)
+        return -EIO;
+    if (base_out && base_len > 0) {
+        base_out[0] = '\0';
+        if (json_get_string(resp, "base_url", base_out, base_len) != 0)
+            return -EIO;
+    }
+    return 0;
+}
+
+int playos_account_ticket(const char *service, char *ticket_out, size_t ticket_len)
+{
+    return playos__account_cloud_ticket(service, ticket_out, ticket_len,
+                                        NULL, 0, NULL, 0, 0);
 }
 
 int playos_account_link_start(const char *profile_id,

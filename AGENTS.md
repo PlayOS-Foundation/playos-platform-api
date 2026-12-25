@@ -1,6 +1,6 @@
 # AGENTS.md — playos-platform-api
 
-> **Implementation status:** 🟢 Implemented — public ABI v1, library 0.6.0 (Sprint 25 account API, Sprint 101 account register, Sprint 96 platform_profile read, Sprint 88 device profile API). Real implementations: `playos_system.c` (/proc, /sys, env), `playos_storage.c` (per-game paths from `PLAYOS_GAME_ID`, atomic writes, free space), `playos_logging.c` (structured stderr logs + crash marker), `playos_lifecycle.c` (fd-based lifecycle events), `playos_input.c` (evdev gamepads + controller DB, touch, OSK text entry), `playos_audio.c` (system master volume/mute via the ALSA mixer), `playos_power.c` (battery/thermal sysfs + perf-profile IPC), `playos_display.c` (EDID preferred timing for display info, backlight read/write), `playos_account.c` (Sprint 25: `PLAYOS_ACCOUNT_FD` tickets + `account.sock` link management), `playos_device.c` (Sprint 88: cached `/usr/share/playos/device-profile.json` loader, `playos_device_*` capability merge/input/display API, built-in generic fallback). `playos_display_set_vsync()` remains a stub by design (the compositor owns display policy). Audio playback is not in libplayos — apps use their own audio framework. Backends: evdev (device) and stub (host/desktop). CMake builds `libplayos.so`; host tests: `test_power`, `test_gamepad_db`, `test_account`, `test_device`, storage/desktop suites.
+> **Implementation status:** 🟢 Implemented — public ABI v1, library 0.7.0 (Sprint 25 account API, Sprint 101 account register, Sprint 96 platform_profile read, Sprint 88 device profile API, Sprint 112 cloud services). Real implementations: `playos_system.c` (/proc, /sys, env), `playos_storage.c` (per-game paths from `PLAYOS_GAME_ID`, atomic writes, free space), `playos_logging.c` (structured stderr logs + crash marker), `playos_lifecycle.c` (fd-based lifecycle events), `playos_input.c` (evdev gamepads + controller DB, touch, OSK text entry), `playos_audio.c` (system master volume/mute via the ALSA mixer), `playos_power.c` (battery/thermal sysfs + perf-profile IPC), `playos_display.c` (EDID preferred timing for display info, backlight read/write), `playos_account.c` (Sprint 25: `PLAYOS_ACCOUNT_FD` tickets + `account.sock` link management; Sprint 112 trusted shell ServiceTicket), `playos_cloud.c` (Sprint 112: local-first leaderboards/achievements queue + bounded libcurl transport), `playos_device.c` (Sprint 88: cached `/usr/share/playos/device-profile.json` loader, `playos_device_*` capability merge/input/display API, built-in generic fallback). `playos_display_set_vsync()` remains a stub by design (the compositor owns display policy). Audio playback is not in libplayos — apps use their own audio framework. Backends: evdev (device) and stub (host/desktop). CMake builds `libplayos.so`; host tests: `test_power`, `test_gamepad_db`, `test_account`, `test_cloud`, `test_device`, storage/desktop suites.
 
 This repository contains **libplayos** — the public C ABI that game developers use to interact with the PlayOS runtime. It is the only interface games are allowed to use; they must not call into the compositor, init, or shell directly.
 
@@ -23,6 +23,7 @@ include/playos/
 ├── playos_audio.h      ← System master volume/mute (ALSA mixer)
 ├── playos_power.h      ← Battery, thermal state, performance profile
 ├── playos_device.h     ← Device profile identity, capability merge, input/display defaults (S88)
+├── playos_cloud.h      ← PlayOSUniverse leaderboards/achievements (S112)
 └── playos_logging.h    ← Structured log output + crash marker
 
 src/
@@ -79,7 +80,7 @@ cmake -B build -DPLAYOS_BACKEND=evdev
 cmake --build build
 ```
 
-Current version: **0.6.0** (Sprint 88 additive device profile API; integer ABI version stays 1).
+Current version: **0.7.0** (Sprint 112 additive cloud services API; integer ABI version stays 1).
 
 ## What NOT to Do
 
