@@ -73,6 +73,19 @@ int playos_account_link_password(const char *profile_id,
 int playos_account_link_state(const char *profile_id, int *state,
                               char *account_name, size_t account_name_len);
 
+/**
+ * Create a PlayOSUniverse account and link `profile_id` on success (trusted/shell only).
+ *
+ * The account creation service assigns the default `player` role only.
+ * The password is sent once over the local account socket, never stored or
+ * logged, and zeroed by this function and the daemon. Returns 0 on success or
+ * a negative errno style value (-EINVAL invalid input, -EEXIST email/username
+ * in use, -EAGAIN rate limited, -EACCES denied, -ENETUNREACH/-ETIMEDOUT
+ * offline/timeout, -ENOTSUP backend unsupported, -EIO other/link failure).
+ */
+int playos_account_register(const char *profile_id, const char *email,
+                            const char *username, const char *password);
+
 /** Unlink the profile locally and request token revocation. Returns 0/-errno. */
 int playos_account_unlink(const char *profile_id);
 

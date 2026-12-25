@@ -192,6 +192,13 @@ static int map_error(const char *code)
     if (strcmp(code, "already_linked") == 0) return -EEXIST;
     if (strcmp(code, "bad_profile") == 0) return -EINVAL;
     if (strcmp(code, "unsupported") == 0) return -ENOTSUP;
+    if (strcmp(code, "invalid_request") == 0 ||
+        strcmp(code, "invalid_email") == 0 ||
+        strcmp(code, "invalid_username") == 0 ||
+        strcmp(code, "weak_password") == 0) return -EINVAL;
+    if (strcmp(code, "email_in_use") == 0 ||
+        strcmp(code, "username_in_use") == 0) return -EEXIST;
+    if (strcmp(code, "link_failed") == 0) return -EIO;
     return -EIO;
 }
 
@@ -420,6 +427,34 @@ int playos_account_link_state(const char *profile_id, int *state,
             account_name[0] = '\0';
     }
     return 0;
+}
+
+int playos_account_register(const char *profile_id, const char *email,
+                            const char *username, const char *password)
+{
+    if (!valid_profile(profile_id) || !email || !username || !password ||
+        strlen(email) > 255 || strlen(username) > 64 || strlen(password) > 255)
+        return -EINVAL;
+    if (!email[0] || !username[0] || !password[0])
+        return -EINVAL;
+    char esc_email[520], esc_user[160], esc_pass[520];
+    if (json_escape(email, esc_email, sizeof(esc_email)) != 0 ||
+        json_escape(username, esc_user, sizeof(esc_user)) != 0 ||
+        json_escape(password, esc_pass, sizeof(esc_pass)) != 0)
+        return -EINVAL;
+    char req[2048], resp[1024];
+    int n = snprintf(req, sizeof(req),
+                     "{\"v\":1,\"type\":\"AccountRegister\",\"profile_id\":\"%s\","
+                     "\"email\":\"%s\",\"username\":\"%s\",\"password\":\"%s\"}",
+                     profile_id, esc_email, esc_user, esc_pass);
+    memset(esc_pass, 0, sizeof(esc_pass));
+    if (n <= 0 || (size_t)n >= sizeof(req)) {
+        memset(req, 0, sizeof(req));
+        return -EINVAL;
+    }
+    int rc = account_request(req, resp, sizeof(resp), 15000);
+    memset(req, 0, sizeof(req));
+    return rc;
 }
 
 int playos_account_unlink(const char *profile_id)

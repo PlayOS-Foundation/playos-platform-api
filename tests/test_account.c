@@ -176,10 +176,71 @@ static int test_management(void)
     return failed;
 }
 
+static int test_register(void)
+{
+    char path[128];
+    snprintf(path, sizeof(path), "/tmp/playos-account-reg-test-%d.sock", (int)getpid());
+    unlink(path);
+    int lfd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+    if (lfd < 0) return 1;
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    strncpy(addr.sun_path, path, sizeof(addr.sun_path) - 1);
+    if (bind(lfd, (struct sockaddr *)&addr, sizeof(addr)) != 0 ||
+        listen(lfd, 8) != 0)
+        return 1;
+    pid_t pid = fork();
+    if (pid == 0) {
+        int c = accept(lfd, NULL, NULL);
+        if (c < 0) _exit(1);
+        char req[1024];
+        int ok = recv_json(c, req, sizeof(req)) == 0;
+        if (ok && (!strstr(req, "\"type\":\"AccountRegister\"") ||
+                   !strstr(req, "\"profile_id\":\"default\"") ||
+                   !strstr(req, "\"email\":\"new@example.test\"") ||
+                   !strstr(req, "\"username\":\"nikmes\"") ||
+                   !strstr(req, "\"password\":\"p\\\"a\\\\ss1\""))) {
+            fprintf(stderr, "test_account: register request wrong: %s\n", req);
+            ok = 0;
+        }
+        send_json(c, ok ? "{\"v\":1,\"ok\":true,\"state\":\"linked\",\"account_id\":\"acct-2\",\"account_name\":\"nikmes\"}"
+                         : "{\"v\":1,\"ok\":false,\"error\":\"denied\"}");
+        close(c);
+        c = accept(lfd, NULL, NULL);
+        if (c < 0) _exit(1);
+        ok = recv_json(c, req, sizeof(req)) == 0;
+        send_json(c, "{\"v\":1,\"ok\":false,\"error\":\"email_in_use\"}");
+        close(c);
+        _exit(ok ? 0 : 1);
+    }
+    close(lfd);
+    setenv("PLAYOS_ACCOUNT_SOCKET", path, 1);
+    int failed = 0;
+    if (playos_account_register("bad/profile", "a@b.test", "abc", "1234567890") != -EINVAL) {
+        fprintf(stderr, "test_account: invalid profile accepted\n");
+        failed = 1;
+    }
+    int rc = playos_account_register("default", "new@example.test", "nikmes", "p\"a\\ss1");
+    if (rc != 0) {
+        fprintf(stderr, "test_account: register rc=%d\n", rc);
+        failed = 1;
+    }
+    rc = playos_account_register("default", "new@example.test", "nikmes", "1234567890");
+    if (rc != -EEXIST) {
+        fprintf(stderr, "test_account: duplicate register rc=%d\n", rc);
+        failed = 1;
+    }
+    waitpid(pid, NULL, 0);
+    unlink(path);
+    return failed;
+}
+
 int main(void)
 {
     if (test_ticket() != 0) return 1;
     if (test_management() != 0) return 1;
+    if (test_register() != 0) return 1;
     puts("test_account: OK");
     return 0;
 }
