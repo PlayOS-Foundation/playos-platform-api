@@ -70,6 +70,7 @@
 #include <unistd.h>
 
 #include "playos/playos_logging.h"
+#include "playos/playos_device.h"
 
 /* ── Axis calibration ────────────────────────────────────────────── */
 
@@ -296,14 +297,32 @@ static void process_event(const struct input_event *ev, int face_swap)
             }
         }
 
-        /* Reserved buttons (system / quick menu) — never given to games. */
-        for (i = 0; i < sizeof(BUTTON_MAP) / sizeof(BUTTON_MAP[0]); i++) {
-            if (code == BUTTON_MAP[i].evdev_code) {
+        /* Reserved buttons (system / quick menu) — never given to games.
+         * Profile action mapping resolves the aliases first; the built-in
+         * BUTTON_MAP below remains as the fallback for recovery/missing
+         * profiles and vendor keycodes the API does not map. */
+        {
+            playos_button_mask_t reserved = 0;
+            PlayOSDeviceInputAction action = playos_device_input_action(code);
+
+            if (action == PLAYOS_DEVICE_ACTION_HOME)
+                reserved = PLAYOS_BUTTON_SYSTEM;
+            else if (action == PLAYOS_DEVICE_ACTION_QUICK_SETTINGS)
+                reserved = PLAYOS_BUTTON_QUICK_MENU;
+
+            if (reserved == 0) {
+                for (i = 0; i < sizeof(BUTTON_MAP) / sizeof(BUTTON_MAP[0]); i++) {
+                    if (code == BUTTON_MAP[i].evdev_code) {
+                        reserved = BUTTON_MAP[i].button;
+                        break;
+                    }
+                }
+            }
+            if (reserved != 0) {
                 if (ev->value)
-                    current_buttons |= BUTTON_MAP[i].button;
+                    current_buttons |= reserved;
                 else
-                    current_buttons &= ~BUTTON_MAP[i].button;
-                break;
+                    current_buttons &= ~reserved;
             }
         }
         break;

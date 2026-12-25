@@ -1095,9 +1095,11 @@ static PlayOSDeviceInputAction default_action_for_code(uint32_t code)
     case BTN_MODE:
     case KEY_PROG1:
     case BTN_TRIGGER_HAPPY1:
+    case KEY_F17: /* ROG Ally Armoury Crate / Home (hid-asus) */
         return PLAYOS_DEVICE_ACTION_HOME;
     case KEY_PROG2:
     case BTN_TRIGGER_HAPPY2:
+    case KEY_F16: /* ROG Ally Command Center (hid-asus) */
         return PLAYOS_DEVICE_ACTION_QUICK_SETTINGS;
     case KEY_VOLUMEUP:
         return PLAYOS_DEVICE_ACTION_VOLUME_UP;

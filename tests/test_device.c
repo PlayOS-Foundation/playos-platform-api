@@ -101,7 +101,9 @@ static void test_valid_profile(void)
     assert(playos_device_input_action(BTN_DPAD_UP) == PLAYOS_DEVICE_ACTION_DPAD_UP);
     assert(playos_device_input_action(BTN_NORTH) == PLAYOS_DEVICE_ACTION_BUTTON_Y);
     assert(playos_device_input_action(KEY_PROG1) == PLAYOS_DEVICE_ACTION_HOME);
+    assert(playos_device_input_action(KEY_F17) == PLAYOS_DEVICE_ACTION_HOME);
     assert(playos_device_input_action(KEY_PROG2) == PLAYOS_DEVICE_ACTION_QUICK_SETTINGS);
+    assert(playos_device_input_action(KEY_F16) == PLAYOS_DEVICE_ACTION_QUICK_SETTINGS);
     assert(playos_device_input_action(KEY_VOLUMEUP) == PLAYOS_DEVICE_ACTION_VOLUME_UP);
     assert(playos_device_input_action(ABS_X) == PLAYOS_DEVICE_ACTION_LEFT_STICK_X);
     assert(playos_device_input_action(ABS_RX) == PLAYOS_DEVICE_ACTION_RIGHT_STICK_X);
