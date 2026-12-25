@@ -18,4 +18,7 @@ int playos__hwmon_name_is_gpu(const char *name);
 /* CPU temperature hwmon names: k10temp (AMD), coretemp (Intel). */
 int playos__hwmon_name_is_cpu(const char *name);
 
+/* ACPI platform_profile wire value -> PlayOSPerfProfile, or -1 if unknown. */
+int playos__perf_profile_from_platform(const char *value);
+
 #endif /* PLAYOS_POWER_INTERNAL_H */

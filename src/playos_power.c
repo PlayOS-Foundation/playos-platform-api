@@ -234,11 +234,32 @@ static PlayOSPowerState power_state_for(const char *status)
     return PLAYOS_POWER_STATE_UNKNOWN;
 }
 
-/* ── Active EPP profile reader ────────────────────────────────────────────── */
+/* ── Active profile reader (Sprint 96) ────────────────────────────────────── */
+
+int playos__perf_profile_from_platform(const char *value)
+{
+    if (!value)
+        return -1;
+    if (strcmp(value, "quiet") == 0)
+        return PLAYOS_PERF_POWER_SAVE;
+    if (strcmp(value, "balanced") == 0)
+        return PLAYOS_PERF_BALANCED;
+    if (strcmp(value, "performance") == 0)
+        return PLAYOS_PERF_PERFORMANCE;
+    return -1;
+}
 
 static PlayOSPerfProfile read_epp_profile(void)
 {
     char buf[64];
+
+    /* Prefer the firmware thermal policy when ACPI platform_profile exists. */
+    if (read_str_file("/sys/firmware/acpi/platform_profile",
+                      buf, sizeof(buf)) == 0) {
+        int from_platform = playos__perf_profile_from_platform(buf);
+        if (from_platform >= 0)
+            return (PlayOSPerfProfile)from_platform;
+    }
 
     if (read_str_file("/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference",
                       buf, sizeof(buf)) != 0)
