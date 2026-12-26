@@ -60,6 +60,7 @@
 #include "backend_evdev.h"
 #include "gamepad_db.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
 #include <stdio.h>
@@ -374,12 +375,16 @@ static void process_event(const struct input_event *ev, int face_swap)
     }
 }
 
-static void drain_fd(int fd, int face_swap)
+static void node_fd_release(int fd);
+
+/* Returns 1 when the fd reports that its device disappeared (s2idle resets
+ * the internal USB controller and udev recreates the event node), 0 otherwise. */
+static int drain_fd(int fd, int face_swap)
 {
-    if (fd < 0) return;
+    if (fd < 0) return 0;
 
     struct input_event ev;
-    ssize_t n;
+    ssize_t n = 0;
     int count = 0;
 
     while (count < MAX_EVENTS_PER_CALL
@@ -387,15 +392,24 @@ static void drain_fd(int fd, int face_swap)
         count++;
         process_event(&ev, face_swap);
     }
+    return n < 0 && (errno == ENODEV || errno == EBADF || errno == EIO);
 }
 
-static void drain_events(void)
+/* Returns 1 when the controller fd died and must be reopened. */
+static int drain_events(void)
 {
     /* The Ally face-swap only patches the Xbox-standard fallback table.
      * When a DB entry matched, the entry already maps X/Y correctly. */
-    drain_fd(evdev_fd, g_rog_ally_face_swap && !g_remap_from_db);
-    drain_fd(home_fd, 0);
-    drain_fd(vendor_fd, 0);
+    int controller_dead = drain_fd(evdev_fd, g_rog_ally_face_swap && !g_remap_from_db);
+    if (drain_fd(home_fd, 0)) {
+        node_fd_release(home_fd);
+        home_fd = -1;
+    }
+    if (drain_fd(vendor_fd, 0)) {
+        node_fd_release(vendor_fd);
+        vendor_fd = -1;
+    }
+    return controller_dead;
 }
 
 /* ── Device discovery ────────────────────────────────────────────── */
@@ -686,8 +700,11 @@ int backend_evdev_controller_connected(void)
     static uint64_t vendor_next_retry_us = 0;
 
     if (evdev_fd >= 0) {
-        /* Check if fd is still valid */
-        if (fcntl(evdev_fd, F_GETFL) < 0) {
+        /* Check if fd is still valid and the device still exists (a deleted
+         * evdev node keeps F_GETFL succeeding but EVIOCGNAME returns ENODEV). */
+        char probe_name[32];
+        if (fcntl(evdev_fd, F_GETFL) < 0 ||
+            ioctl(evdev_fd, EVIOCGNAME(sizeof(probe_name)), probe_name) < 0) {
             /* Stale fd — drop it from the cache and re-scan */
             PLAYOS_LOG_W("input", "platform: controller fd stale, re-scanning");
             node_fd_release(evdev_fd);
@@ -768,8 +785,17 @@ int backend_evdev_get_controller_state(PlayOSControllerState *state)
         if (!backend_evdev_controller_connected()) return -1;
     }
 
-    /* Drain pending events */
-    drain_events();
+    /* Drain pending events; a removed device (s2idle USB reset) must be
+     * dropped and re-opened or the game keeps reading a dead fd forever. */
+    if (drain_events()) {
+        PLAYOS_LOG_W("input", "platform: controller device removed; reopening");
+        node_fd_release(evdev_fd);
+        evdev_fd = -1;
+        current_buttons = 0;
+        memset(raw_axes, 0, sizeof(raw_axes));
+        if (!backend_evdev_controller_connected()) return -1;
+        if (drain_events()) return -1;
+    }
 
     /* Fill state */
     state->buttons     = current_buttons;
