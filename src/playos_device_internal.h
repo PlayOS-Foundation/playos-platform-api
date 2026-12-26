@@ -26,5 +26,6 @@ void playos__device_set_probe_hook(int (*hook)(const char *id));
 int playos__device_battery_limit_supported(const char *power_supply_dir);
 int playos__device_tdp_supported(const char *attributes_dir);
 int playos__device_panel_overdrive_supported(const char *attributes_dir);
+int playos__device_bluetooth_supported(const char *class_dir);
 
 #endif /* PLAYOS_DEVICE_INTERNAL_H */

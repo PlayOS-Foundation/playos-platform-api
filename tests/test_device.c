@@ -267,11 +267,29 @@ static void test_probe_helpers(void)
     rmdir(dir);
 }
 
+static void test_bluetooth_probe(void)
+{
+    const char *dir = "/tmp/playos-test-bt-class";
+    char path[256];
+
+    rmdir(dir);
+    assert(playos__device_bluetooth_supported(dir) == 0);
+    assert(mkdir(dir, 0755) == 0);
+    assert(playos__device_bluetooth_supported(dir) == 0);
+    snprintf(path, sizeof(path), "%s/hci0", dir);
+    write_file(path, "");
+    assert(playos__device_bluetooth_supported(dir) == 1);
+    unlink(path);
+    assert(playos__device_bluetooth_supported(dir) == 0);
+    rmdir(dir);
+}
+
 int main(void)
 {
     test_valid_profile();
     test_fallbacks();
     test_probe_helpers();
+    test_bluetooth_probe();
     playos__device_set_probe_hook(NULL);
     printf("PASS: device profile loader, capability merge, input mapping\n");
     return 0;

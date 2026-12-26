@@ -1038,6 +1038,27 @@ int playos__device_panel_overdrive_supported(const char *attributes_dir)
     return probe_file_readable(path);
 }
 
+int playos__device_bluetooth_supported(const char *class_dir)
+{
+    DIR *d;
+    struct dirent *e;
+    int found = 0;
+
+    if (!class_dir || !class_dir[0])
+        return 0;
+    d = opendir(class_dir);
+    if (!d)
+        return 0;
+    while ((e = readdir(d)) != NULL) {
+        if (strncmp(e->d_name, "hci", 3) == 0) {
+            found = 1;
+            break;
+        }
+    }
+    closedir(d);
+    return found;
+}
+
 static int default_probe(const char *id)
 {
     if (!id)
@@ -1073,7 +1094,7 @@ static int default_probe(const char *id)
         return playos__device_tdp_supported(
             "/sys/class/firmware-attributes/asus-armoury/attributes");
     if (strcmp(id, "wireless.bluetooth") == 0)
-        return dir_exists("/sys/class/bluetooth");
+        return playos__device_bluetooth_supported("/sys/class/bluetooth");
     if (strcmp(id, "system.overlay") == 0)
         return access("/usr/bin/playos-overlay", X_OK) == 0;
     return 0;
