@@ -970,6 +970,74 @@ static int mem_sleep_has_s2idle(void)
     return strstr(buf, "s2idle") != NULL;
 }
 
+/* ── S98 capability probe helpers (injectable sysfs roots) ─────────── */
+
+static int probe_file_readable(const char *path)
+{
+    return access(path, R_OK) == 0;
+}
+
+int playos__device_battery_limit_supported(const char *power_supply_dir)
+{
+    DIR *d;
+    struct dirent *e;
+
+    if (!power_supply_dir || !power_supply_dir[0])
+        return 0;
+    d = opendir(power_supply_dir);
+    if (!d)
+        return 0;
+    while ((e = readdir(d)) != NULL) {
+        char path[512];
+
+        if (e->d_name[0] == '.')
+            continue;
+        snprintf(path, sizeof(path), "%s/%s/charge_control_end_threshold",
+                 power_supply_dir, e->d_name);
+        if (probe_file_readable(path)) {
+            closedir(d);
+            return 1;
+        }
+    }
+    closedir(d);
+    return 0;
+}
+
+int playos__device_tdp_supported(const char *attributes_dir)
+{
+    static const char *const attrs[3] = {
+        "ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"
+    };
+    static const char *const files[4] = {
+        "current_value", "min_value", "default_value", "max_value"
+    };
+
+    if (!attributes_dir || !attributes_dir[0])
+        return 0;
+    for (size_t i = 0; i < sizeof(attrs) / sizeof(attrs[0]); i++) {
+        for (size_t j = 0; j < sizeof(files) / sizeof(files[0]); j++) {
+            char path[512];
+
+            snprintf(path, sizeof(path), "%s/%s/%s", attributes_dir,
+                     attrs[i], files[j]);
+            if (!probe_file_readable(path))
+                return 0;
+        }
+    }
+    return 1;
+}
+
+int playos__device_panel_overdrive_supported(const char *attributes_dir)
+{
+    char path[512];
+
+    if (!attributes_dir || !attributes_dir[0])
+        return 0;
+    snprintf(path, sizeof(path), "%s/panel_overdrive/current_value",
+             attributes_dir);
+    return probe_file_readable(path);
+}
+
 static int default_probe(const char *id)
 {
     if (!id)
@@ -991,7 +1059,8 @@ static int default_probe(const char *id)
         return playos_display_get_brightness(&pct) == 0;
     }
     if (strcmp(id, "display.panel_overdrive") == 0)
-        return file_exists("/sys/class/firmware-attributes/asus-armoury/attributes/panel_overdrive");
+        return playos__device_panel_overdrive_supported(
+            "/sys/class/firmware-attributes/asus-armoury/attributes");
     if (strcmp(id, "power.battery") == 0)
         return file_readable("/sys/class/power_supply/BAT0/capacity");
     if (strcmp(id, "power.firmware_profile") == 0)
@@ -999,9 +1068,10 @@ static int default_probe(const char *id)
     if (strcmp(id, "power.suspend_s0i3") == 0)
         return mem_sleep_has_s2idle();
     if (strcmp(id, "power.battery_limit") == 0)
-        return file_exists("/sys/class/power_supply/BAT0/charge_control_end_threshold");
+        return playos__device_battery_limit_supported("/sys/class/power_supply");
     if (strcmp(id, "power.tdp") == 0)
-        return file_exists("/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl");
+        return playos__device_tdp_supported(
+            "/sys/class/firmware-attributes/asus-armoury/attributes");
     if (strcmp(id, "wireless.bluetooth") == 0)
         return dir_exists("/sys/class/bluetooth");
     if (strcmp(id, "system.overlay") == 0)

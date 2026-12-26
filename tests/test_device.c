@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <linux/input.h>
 
 #include "playos/playos_device.h"
@@ -175,10 +176,102 @@ static void test_fallbacks(void)
         "\"capabilities\":{\"input.basic\":true}}");
 }
 
+static void test_probe_helpers(void)
+{
+    char dir[] = "/tmp/playos-test-probes-XXXXXX";
+    char path[512];
+    char attrs[512];
+    char psu[512];
+
+    assert(mkdtemp(dir) != NULL);
+    snprintf(attrs, sizeof(attrs), "%s/attributes", dir);
+    snprintf(psu, sizeof(psu), "%s/power_supply", dir);
+    assert(mkdir(attrs, 0755) == 0);
+    assert(mkdir(psu, 0755) == 0);
+
+    /* No attributes yet → unsupported. */
+    assert(playos__device_battery_limit_supported(psu) == 0);
+    assert(playos__device_tdp_supported(attrs) == 0);
+    assert(playos__device_panel_overdrive_supported(attrs) == 0);
+    assert(playos__device_battery_limit_supported(NULL) == 0);
+    assert(playos__device_tdp_supported("") == 0);
+
+    /* Battery discovery works for any BAT* node name. */
+    snprintf(path, sizeof(path), "%s/BAT1", psu);
+    assert(mkdir(path, 0755) == 0);
+    snprintf(path, sizeof(path), "%s/BAT1/charge_control_end_threshold", psu);
+    write_file(path, "100\n");
+    assert(playos__device_battery_limit_supported(psu) == 1);
+
+    /* TDP requires current/min/default/max for all three PPT attrs. */
+    {
+        static const char *const attrs_names[3] = {
+            "ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"
+        };
+        static const char *const files[4] = {
+            "current_value", "min_value", "default_value", "max_value"
+        };
+        for (size_t i = 0; i < 3; i++) {
+            char adir[512];
+            snprintf(adir, sizeof(adir), "%s/%s", attrs, attrs_names[i]);
+            assert(mkdir(adir, 0755) == 0);
+            for (size_t j = 0; j < 4; j++) {
+                snprintf(path, sizeof(path), "%s/%s", adir, files[j]);
+                write_file(path, "1\n");
+            }
+        }
+    }
+    assert(playos__device_tdp_supported(attrs) == 1);
+    snprintf(path, sizeof(path), "%s/ppt_pl3_fppt/max_value", attrs);
+    assert(unlink(path) == 0);
+    assert(playos__device_tdp_supported(attrs) == 0);
+    write_file(path, "53\n");
+    assert(playos__device_tdp_supported(attrs) == 1);
+
+    /* Panel overdrive needs current_value under its attribute. */
+    snprintf(path, sizeof(path), "%s/panel_overdrive", attrs);
+    assert(mkdir(path, 0755) == 0);
+    assert(playos__device_panel_overdrive_supported(attrs) == 0);
+    snprintf(path, sizeof(path), "%s/panel_overdrive/current_value", attrs);
+    write_file(path, "0\n");
+    assert(playos__device_panel_overdrive_supported(attrs) == 1);
+
+    /* Cleanup (best effort). */
+    snprintf(path, sizeof(path), "%s/BAT1/charge_control_end_threshold", psu);
+    unlink(path);
+    snprintf(path, sizeof(path), "%s/BAT1", psu);
+    rmdir(path);
+    snprintf(path, sizeof(path), "%s/panel_overdrive/current_value", attrs);
+    unlink(path);
+    snprintf(path, sizeof(path), "%s/panel_overdrive", attrs);
+    rmdir(path);
+    {
+        static const char *const attrs_names[3] = {
+            "ppt_pl1_spl", "ppt_pl2_sppt", "ppt_pl3_fppt"
+        };
+        static const char *const files[4] = {
+            "current_value", "min_value", "default_value", "max_value"
+        };
+        for (size_t i = 0; i < 3; i++) {
+            char adir[512];
+            snprintf(adir, sizeof(adir), "%s/%s", attrs, attrs_names[i]);
+            for (size_t j = 0; j < 4; j++) {
+                snprintf(path, sizeof(path), "%s/%s", adir, files[j]);
+                unlink(path);
+            }
+            rmdir(adir);
+        }
+    }
+    rmdir(attrs);
+    rmdir(psu);
+    rmdir(dir);
+}
+
 int main(void)
 {
     test_valid_profile();
     test_fallbacks();
+    test_probe_helpers();
     playos__device_set_probe_hook(NULL);
     printf("PASS: device profile loader, capability merge, input mapping\n");
     return 0;

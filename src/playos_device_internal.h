@@ -21,4 +21,10 @@ int playos__device_load_path(const char *path);
 /* Install a probe override for tests; NULL restores default hardware probes. */
 void playos__device_set_probe_hook(int (*hook)(const char *id));
 
+/* Internal capability probes (Sprint 98). Each takes an injectable sysfs
+ * directory so host tests can drive it with fixtures. */
+int playos__device_battery_limit_supported(const char *power_supply_dir);
+int playos__device_tdp_supported(const char *attributes_dir);
+int playos__device_panel_overdrive_supported(const char *attributes_dir);
+
 #endif /* PLAYOS_DEVICE_INTERNAL_H */
