@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 /* Minimal bounded JSON DOM for libplayos store client (Sprint 24, internal). */
 #include "playos_store_json.h"
 

@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 /*
  * playos_store.c — trusted PlayOS Store client (Sprint 24)
  *
