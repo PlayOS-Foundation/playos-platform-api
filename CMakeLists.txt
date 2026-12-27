@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.18)
 project(playos-platform-api
-    VERSION 0.7.0
+    VERSION 0.8.0
     DESCRIPTION "PlayOS public libplayos C ABI and engine adapters"
     LANGUAGES C CXX
 )
@@ -23,6 +23,8 @@ add_library(playos SHARED
     src/playos_power.c
     src/playos_logging.c
     src/playos_device.c
+    src/playos_store.c
+    src/playos_store_json.c
 )
 
 target_include_directories(playos
@@ -43,7 +45,7 @@ target_include_directories(playos PRIVATE ${PLAYOS_IPC_DIR})
 
 set_target_properties(playos PROPERTIES
     SOVERSION 0
-    VERSION   0.7.0
+    VERSION   0.8.0
     OUTPUT_NAME playos
 )
 
@@ -79,6 +81,12 @@ target_link_libraries(playos PRIVATE ${ALSA_LIBRARY})
 # ── libcurl (Sprint 112 cloud services transport) ──────────────────────────
 find_package(CURL REQUIRED)
 target_link_libraries(playos PRIVATE CURL::libcurl)
+
+# Host test-only seam: allow the stored API tests to run as a non-root user
+# (never enabled for device/evdev or test-less builds).
+if(PLAYOS_BUILD_TESTS AND PLAYOS_BACKEND STREQUAL "stub" AND UNIX AND NOT APPLE)
+    target_compile_definitions(playos PRIVATE PLAYOS_STORE_TEST_HOOKS)
+endif()
 
 # ── Install rules ───────────────────────────────────────────────────────────
 include(GNUInstallDirs)

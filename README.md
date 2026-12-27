@@ -30,6 +30,10 @@
 | `playos_audio.h` | Audio state and volume control |
 | `playos_power.h` | Battery, thermal, performance profiles |
 | `playos_logging.h` | Structured logging |
+| `playos_account.h` | PlayOSUniverse account linking and tickets |
+| `playos_cloud.h` | Leaderboards and achievements |
+| `playos_device.h` | Device profile identity and capabilities |
+| `playos_store.h` | Trusted store client (sources, catalog cache, worker events) |
 
 ## API Stability
 
