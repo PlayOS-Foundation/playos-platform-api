@@ -255,6 +255,35 @@ static void test_list_items(void)
               "item two optional fields empty");
         CHECK(items[1].installed_version[0] != '\0', "item two installed version");
     }
+    /* Multiple catalog versions of one app collapse to the highest version. */
+    {
+        char dupdir[700], duppath[800];
+        snprintf(dupdir, sizeof(dupdir), "%s/stores/dup", g_data);
+        snprintf(duppath, sizeof(duppath), "%s/stores/dup/catalog.json", g_data);
+        {
+            char cmd[1600];
+            snprintf(cmd, sizeof(cmd), "mkdir -p '%s'", dupdir);
+            if (system(cmd) != 0)
+                fprintf(stderr, "mkdir dup failed\n");
+        }
+        CHECK(write_file(duppath,
+            "{\"catalog_version\":1,\"generated_at\":\"2026-12-27T00:00:00Z\","
+            "\"items\":[{\"app_id\":\"com.example.multi\",\"type\":\"game\","
+            "\"version\":\"1.0.0\",\"size\":10,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
+            "\"url\":\"https://ex/a.gpk\",\"min_api\":1},"
+            "{\"app_id\":\"com.example.multi\",\"type\":\"game\","
+            "\"version\":\"1.2.0\",\"size\":12,\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\","
+            "\"url\":\"https://ex/b.gpk\",\"min_api\":1}],"
+            "\"store_id\":\"dup\",\"signature\":\"AAAA\"}") == 0,
+            "write duplicate-version catalog");
+        rc = playos_store_list_items("dup", items, 8);
+        CHECK(rc == 1, "duplicate versions collapse to one item");
+        if (rc == 1) {
+            CHECK(strcmp(items[0].version, "1.2.0") == 0,
+                  "highest catalog version wins");
+            CHECK(items[0].size == 12, "highest version fields kept");
+        }
+    }
     CHECK(playos_store_list_items("official", items, 1) == 1,
           "list_items respects max");
     CHECK(playos_store_list_items("missing", items, 8) == -ENOENT,

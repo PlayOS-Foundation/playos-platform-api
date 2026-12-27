@@ -740,6 +740,43 @@ static void read_installed_version(const char *data_dir, const char *app_id,
     free(raw);
 }
 
+static int ps_version_cmp(const char *a, const char *b)
+{
+    if (!a) a = "";
+    if (!b) b = "";
+    while (*a || *b) {
+        const char *ea = a, *eb = b;
+        size_t la, lb;
+        while (*ea && *ea != '.') ea++;
+        while (*eb && *eb != '.') eb++;
+        la = (size_t)(ea - a);
+        lb = (size_t)(eb - b);
+        {
+            int da = 1, db = 1;
+            size_t i;
+            for (i = 0; i < la; i++)
+                if (a[i] < '0' || a[i] > '9') da = 0;
+            for (i = 0; i < lb; i++)
+                if (b[i] < '0' || b[i] > '9') db = 0;
+            if (da && db) {
+                while (la > 1 && *a == '0') { a++; la--; }
+                while (lb > 1 && *b == '0') { b++; lb--; }
+                if (la != lb) return la < lb ? -1 : 1;
+                if (la && memcmp(a, b, la) != 0)
+                    return memcmp(a, b, la) < 0 ? -1 : 1;
+            } else {
+                size_t min = la < lb ? la : lb;
+                int c = min ? memcmp(a, b, min) : 0;
+                if (c != 0) return c < 0 ? -1 : 1;
+                if (la != lb) return la < lb ? -1 : 1;
+            }
+        }
+        a = *ea ? ea + 1 : ea;
+        b = *eb ? eb + 1 : eb;
+    }
+    return 0;
+}
+
 int playos_store_list_items(const char *store_id,
                             PlayOSStoreItem *out, int max)
 {
@@ -827,7 +864,23 @@ int playos_store_list_items(const char *store_id,
         } else {
             dst->installed = 0;
         }
-        filled++;
+        /* Keep only the highest catalog version per app_id (hosted stores
+         * can list multiple published versions). */
+        {
+            int found = -1, k;
+            for (k = 0; k < filled; k++) {
+                if (strcmp(out[k].app_id, dst->app_id) == 0) {
+                    found = k;
+                    break;
+                }
+            }
+            if (found >= 0) {
+                if (ps_version_cmp(dst->version, out[found].version) > 0)
+                    out[found] = *dst;
+            } else {
+                filled++;
+            }
+        }
     }
     psj_free(dom);
     return filled;
