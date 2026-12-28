@@ -91,6 +91,25 @@ static int safe_id(const char *id)
     return 1;
 }
 
+static int safe_version(const char *v)
+{
+    size_t i, n;
+    if (!v)
+        return 0;
+    n = strlen(v);
+    if (n == 0 || n > 31 || strstr(v, ".."))
+        return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)v[i];
+        int ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                 (c >= '0' && c <= '9') ||
+                 (i > 0 && (c == '.' || c == '_' || c == '+' || c == '-'));
+        if (!ok)
+            return 0;
+    }
+    return 1;
+}
+
 static int b64_val(int c)
 {
     if (c >= 'A' && c <= 'Z') return c - 'A';
@@ -884,6 +903,36 @@ int playos_store_list_items(const char *store_id,
     }
     psj_free(dom);
     return filled;
+}
+
+int
+playos_store_icon_path(const char *store_id, const char *app_id,
+                       const char *version, char *out, size_t out_size)
+{
+    const char *dir = store_data_dir();
+    char path[PST_PATH_MAX];
+    struct stat st;
+    int n;
+
+    if (!caller_trusted())
+        return -EACCES;
+    if (!store_id || !app_id || !version || !out || out_size == 0)
+        return -EINVAL;
+    out[0] = '\0';
+    if (!safe_id(store_id) || strlen(store_id) >= 64 ||
+        !safe_id(app_id) || strlen(app_id) >= 128 ||
+        !safe_version(version))
+        return -EINVAL;
+    n = snprintf(path, sizeof(path), "%s/stores/%s/icons/%s/%s.png",
+                 dir, store_id, app_id, version);
+    if (n < 0 || (size_t)n >= sizeof(path) || (size_t)n >= out_size)
+        return -EINVAL;
+    if (lstat(path, &st) != 0)
+        return errno == ENOENT ? -ENOENT : -EIO;
+    if (!S_ISREG(st.st_mode))
+        return -ENOENT;
+    memcpy(out, path, (size_t)n + 1);
+    return 0;
 }
 
 /* ── worker process lifecycle ──────────────────────────────────────── */

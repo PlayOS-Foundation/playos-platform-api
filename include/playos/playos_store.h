@@ -30,6 +30,7 @@ extern "C" {
 #endif
 
 #define PLAYOS_STORE_SOURCE_MAX 512
+#define PLAYOS_STORE_ICON_PATH_MAX 512
 
 typedef struct PlayOSStoreSource {
     char store_id[64];
@@ -107,6 +108,18 @@ int playos_store_remove_source(const char *store_id);
  */
 int playos_store_list_items(const char *store_id,
                             PlayOSStoreItem *out, int max);
+
+/**
+ * @brief Resolve the worker-cached icon path for a catalog item.
+ *
+ * Trusted/shell only. Returns 0 and writes an absolute path under
+ * `<data>/stores/<store_id>/icons/<app_id>/<version>.png` when the regular
+ * file exists; -ENOENT when absent; -EINVAL for invalid/unsafe arguments or
+ * too-small output buffer; -EACCES for non-root; -EIO on filesystem error.
+ * The caller must not construct paths under /data/stores itself.
+ */
+int playos_store_icon_path(const char *store_id, const char *app_id,
+                           const char *version, char *out, size_t out_size);
 
 /**
  * @brief Request a catalog refresh for `store_id` (async worker).

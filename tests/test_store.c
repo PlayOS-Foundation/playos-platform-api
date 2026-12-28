@@ -119,6 +119,12 @@ static void test_permissions(void)
           "remove_source -EACCES non-root");
     CHECK(playos_store_list_items("official", NULL, 0) == -EACCES,
           "list_items -EACCES non-root");
+    {
+        char icon[PLAYOS_STORE_ICON_PATH_MAX];
+        CHECK(playos_store_icon_path("official", "com.x", "1.0.0",
+                                     icon, sizeof(icon)) == -EACCES,
+              "icon_path -EACCES non-root");
+    }
     CHECK(playos_store_refresh_catalog("official") == -EACCES,
           "refresh -EACCES non-root");
     CHECK(playos_store_install("official", "com.x") == -EACCES,
@@ -292,6 +298,56 @@ static void test_list_items(void)
           "unsafe store id -EINVAL");
 }
 
+static void test_icon_path(void)
+{
+    char icon[PLAYOS_STORE_ICON_PATH_MAX];
+    char path[2048], dir[1024], cmd[4096];
+    int rc;
+
+    snprintf(dir, sizeof(dir), "%s/stores/official/icons/com.example.one",
+             g_data);
+    snprintf(cmd, sizeof(cmd), "mkdir -p '%s'", dir);
+    if (system(cmd) != 0)
+        fprintf(stderr, "mkdir icon fixture failed\n");
+    snprintf(path, sizeof(path), "%s/1.1.0.png", dir);
+    CHECK(write_file(path, "png") == 0, "write icon fixture");
+    CHECK(playos_store_icon_path("official", "com.example.one", "1.1.0",
+                                 icon, sizeof(icon)) == 0,
+          "icon path resolved");
+    CHECK(strstr(icon, "/stores/official/icons/com.example.one/1.1.0.png")
+              != NULL, "icon path layout");
+    CHECK(playos_store_icon_path("official", "com.example.one", "1.0.0",
+                                 icon, sizeof(icon)) == -ENOENT,
+          "missing icon -ENOENT");
+    CHECK(playos_store_icon_path("official", "com.example.one", "1.1.0",
+                                 icon, 8) == -EINVAL,
+          "short icon buffer -EINVAL");
+    CHECK(playos_store_icon_path("official", "com.example.one", "1.1.0",
+                                 NULL, sizeof(icon)) == -EINVAL,
+          "null icon output -EINVAL");
+    CHECK(playos_store_icon_path("../bad", "com.example.one", "1.1.0",
+                                 icon, sizeof(icon)) == -EINVAL,
+          "unsafe icon store -EINVAL");
+    CHECK(playos_store_icon_path("official", "com.example.one", "1.1",
+                                 icon, sizeof(icon)) == -ENOENT,
+          "missing icon version -ENOENT");
+    CHECK(playos_store_icon_path("official", "com.example.one", "../bad",
+                                 icon, sizeof(icon)) == -EINVAL,
+          "unsafe icon version -EINVAL");
+    CHECK(playos_store_icon_path("official", "com.example.one",
+                                 "12345678901234567890123456789012",
+                                 icon, sizeof(icon)) == -EINVAL,
+          "too-long icon version -EINVAL");
+    /* A directory at the cache path is not a valid icon file. */
+    snprintf(path, sizeof(path), "%s/1.2.0.png", dir);
+    snprintf(cmd, sizeof(cmd), "mkdir -p '%s'", path);
+    if (system(cmd) != 0)
+        fprintf(stderr, "mkdir icon-dir fixture failed\n");
+    rc = playos_store_icon_path("official", "com.example.one", "1.2.0",
+                                icon, sizeof(icon));
+    CHECK(rc == -ENOENT, "non-regular icon -ENOENT");
+}
+
 static void test_async(void)
 {
     PlayOSStoreEvent evs[16];
@@ -429,6 +485,7 @@ int main(void)
     setenv("PLAYOS_STORE_TEST_AS_ROOT", "1", 1);
     test_sources();
     test_list_items();
+    test_icon_path();
     test_async();
 
     snprintf(buf, sizeof(buf), "rm -rf '%s'", g_tmp);
