@@ -12,6 +12,8 @@ set(CMAKE_CXX_STANDARD 11)
 # Backend selection (overridden by Buildroot toolchain file)
 set(PLAYOS_BACKEND "auto" CACHE STRING "Backend: auto, evdev, stub")
 
+option(PLAYOS_BUILD_TESTS "Build unit tests" ON)
+
 # ── Public headers ──────────────────────────────────────────────────────────
 add_library(playos SHARED
     src/playos_system.c
@@ -99,8 +101,6 @@ install(DIRECTORY include/playos
 )
 
 # ── Tests ────────────────────────────────────────────────────────────────────
-option(PLAYOS_BUILD_TESTS "Build unit tests" ON)
-
 if(PLAYOS_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
