@@ -92,6 +92,19 @@ static int            vendor_fd = -1;             /* hid-asus-ally reserved node
 static int            trigger_max = TRIGGER_MAX;  /* Detected trigger range */
 static uint64_t       boot_time_us = 0;
 
+/* Sprint 124: controller identity/hotplug and haptics state. The O_RDWR
+ * haptic handle is separate from the cached O_RDONLY node table because FF
+ * playback writes to the device (O_RDONLY write(EV_FF) fails with EBADF). */
+static int            controller_index = -1;
+static int            controller_connected_state = 0;
+static uint32_t       controller_generation_state = 0;
+static char           controller_id_str[PLAYOS_CONTROLLER_ID_MAX];
+static char           controller_name_str[PLAYOS_CONTROLLER_NAME_MAX];
+static uint32_t       controller_caps_state = 0;
+static int            haptic_fd = -1;
+static int            haptic_effect_id = -1;
+static uint64_t       rumble_deadline_us = 0;
+
 /* ROG Ally built-in controller face-button quirk.
  *
  * The Ally's internal controller enumerates as a standard Xbox 360 pad
@@ -136,9 +149,11 @@ static uint64_t get_time_us(void)
 typedef struct {
     char           name[256];
     char           phys[256];
+    struct input_id id;
     unsigned long  ev_bits[EVDEV_BITS(EV_MAX)];
     unsigned long  abs_bits[EVDEV_BITS(ABS_MAX)];
     unsigned long  key_bits[EVDEV_BITS(KEY_MAX)];
+    unsigned long  ff_bits[EVDEV_BITS(FF_MAX)];
 } evdev_caps_t;
 
 static int evdev_get_caps(int fd, evdev_caps_t *caps)
@@ -149,14 +164,166 @@ static int evdev_get_caps(int fd, evdev_caps_t *caps)
         caps->name[0] = '\0';
     if (ioctl(fd, EVIOCGPHYS(sizeof(caps->phys) - 1), caps->phys) < 0)
         caps->phys[0] = '\0';
+    if (ioctl(fd, EVIOCGID, &caps->id) < 0)
+        memset(&caps->id, 0, sizeof(caps->id));
     if (ioctl(fd, EVIOCGBIT(0, sizeof(caps->ev_bits)), caps->ev_bits) < 0)
         return -1;
     if (ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(caps->abs_bits)), caps->abs_bits) < 0)
         return -1;
     if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(caps->key_bits)), caps->key_bits) < 0)
         return -1;
+    /* FF bitmap is optional (most nodes lack EV_FF); EVIOCGBIT returns the
+     * byte count on success, so only a negative result is an error. */
+    if (ioctl(fd, EVIOCGBIT(EV_FF, sizeof(caps->ff_bits)), caps->ff_bits) < 0)
+        memset(caps->ff_bits, 0, sizeof(caps->ff_bits));
 
     return 0;
+}
+
+static int caps_has_rumble(const evdev_caps_t *caps)
+{
+    return TEST_BIT(EV_FF, caps->ev_bits) && TEST_BIT(FF_RUMBLE, caps->ff_bits);
+}
+
+static void evdev_copy_str(char *dst, size_t dst_sz, const char *src)
+{
+    size_t n = 0;
+
+    if (!dst || dst_sz == 0)
+        return;
+    if (src) {
+        while (src[n] != '\0' && n + 1 < dst_sz)
+            n++;
+    }
+    if (n > 0)
+        memcpy(dst, src, n);
+    dst[n] = '\0';
+}
+
+static void controller_format_id(const struct input_id *id, char *out,
+                                 size_t out_sz)
+{
+    char buf[PLAYOS_CONTROLLER_ID_MAX];
+
+    snprintf(buf, sizeof(buf), "%04x:%04x:%04x",
+             (unsigned)id->bustype, (unsigned)id->vendor,
+             (unsigned)id->product);
+    evdev_copy_str(out, out_sz, buf);
+}
+
+static void controller_fill_info(int fd)
+{
+    evdev_caps_t caps;
+
+    if (evdev_get_caps(fd, &caps) == 0) {
+        evdev_copy_str(controller_name_str, sizeof(controller_name_str),
+                       caps.name);
+        controller_caps_state = caps_has_rumble(&caps)
+                                    ? PLAYOS_CONTROLLER_CAP_HAPTICS
+                                    : 0;
+    } else {
+        controller_name_str[0] = '\0';
+        controller_caps_state = 0;
+    }
+}
+
+static int haptic_stop_effect(void)
+{
+    int rc = 0;
+
+    if (haptic_fd >= 0 && haptic_effect_id >= 0) {
+        struct input_event ev;
+
+        memset(&ev, 0, sizeof(ev));
+        ev.type = EV_FF;
+        ev.code = (uint16_t)haptic_effect_id;
+        ev.value = 0;
+        if (write(haptic_fd, &ev, sizeof(ev)) != (ssize_t)sizeof(ev))
+            rc = -EIO;
+        if (ioctl(haptic_fd, EVIOCRMFF, haptic_effect_id) < 0 && rc == 0)
+            rc = -EIO;
+    }
+    haptic_effect_id = -1;
+    rumble_deadline_us = 0;
+    if (haptic_fd >= 0) {
+        close(haptic_fd);
+        haptic_fd = -1;
+    }
+    return rc;
+}
+
+static void haptic_check_deadline(void)
+{
+    if (haptic_effect_id >= 0 && rumble_deadline_us != 0 &&
+        get_time_us() >= rumble_deadline_us)
+        (void)haptic_stop_effect();
+}
+
+static int haptic_ensure_fd(void)
+{
+    char path[64];
+
+    if (haptic_fd >= 0) {
+        if (fcntl(haptic_fd, F_GETFL) >= 0)
+            return haptic_fd;
+        haptic_fd = -1;
+        haptic_effect_id = -1;
+        rumble_deadline_us = 0;
+    }
+    if (controller_index < 0)
+        return -1;
+    snprintf(path, sizeof(path), "/dev/input/event%d", controller_index);
+    haptic_fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    return haptic_fd;
+}
+
+static void controller_note_connected(int index, int fd)
+{
+    struct input_id id;
+    char idbuf[PLAYOS_CONTROLLER_ID_MAX];
+
+    memset(&id, 0, sizeof(id));
+    memset(idbuf, 0, sizeof(idbuf));
+    if (ioctl(fd, EVIOCGID, &id) == 0)
+        controller_format_id(&id, idbuf, sizeof(idbuf));
+
+    controller_index = index;
+    controller_connected_state = 1;
+    controller_generation_state++;
+    evdev_copy_str(controller_id_str, sizeof(controller_id_str), idbuf);
+    controller_fill_info(fd);
+}
+
+static void controller_note_disconnected(void)
+{
+    (void)haptic_stop_effect();
+    controller_index = -1;
+    if (controller_connected_state) {
+        controller_connected_state = 0;
+        controller_generation_state++;
+        controller_id_str[0] = '\0';
+        controller_name_str[0] = '\0';
+        controller_caps_state = 0;
+    }
+}
+
+static void controller_check_identity(void)
+{
+    struct input_id id;
+    char idbuf[PLAYOS_CONTROLLER_ID_MAX];
+
+    if (!controller_connected_state || evdev_fd < 0)
+        return;
+    memset(&id, 0, sizeof(id));
+    memset(idbuf, 0, sizeof(idbuf));
+    if (ioctl(evdev_fd, EVIOCGID, &id) == 0)
+        controller_format_id(&id, idbuf, sizeof(idbuf));
+    if (strcmp(idbuf, controller_id_str) != 0) {
+        controller_generation_state++;
+        evdev_copy_str(controller_id_str, sizeof(controller_id_str), idbuf);
+        controller_fill_info(evdev_fd);
+        (void)haptic_stop_effect();
+    }
 }
 
 static int caps_has_gamepad_sticks(const evdev_caps_t *caps)
@@ -531,9 +698,13 @@ static int is_vendor_node(const evdev_caps_t *caps)
  * Find and open the controller event device.
  * Returns fd on success, -1 if not found.
  */
-static int open_controller(void)
+static int open_controller(int *index_out)
 {
     int best_fd = -1;
+    int best_index = -1;
+
+    if (index_out)
+        *index_out = -1;
 
     /* Scan /dev/input/event* for a joystick device */
     for (int i = 0; i < EVDEV_NODE_MAX; i++) {
@@ -585,12 +756,15 @@ static int open_controller(void)
                 trigger_max = abs_info.maximum;
                 PLAYOS_LOG_D("input", "platform: trigger max = %d", trigger_max);
             }
+            if (index_out)
+                *index_out = i;
             return fd;
         }
 
         /* Keep the first viable fallback */
         if (best_fd < 0) {
             best_fd = fd;
+            best_index = i;
             PLAYOS_LOG_I("input", "platform: found gamepad (fallback): %s (%s) fd=%d",
                          caps.name, dev_path, fd);
         } else {
@@ -604,6 +778,8 @@ static int open_controller(void)
         if (ioctl(best_fd, EVIOCGABS(ABS_Z), &abs_info) == 0) {
             trigger_max = abs_info.maximum;
         }
+        if (index_out)
+            *index_out = best_index;
     }
 
     return best_fd;
@@ -689,7 +865,7 @@ static void platform_resolve_remap(int fd)
 
 /* ── Public backend API ──────────────────────────────────────────── */
 
-int backend_evdev_controller_connected(void)
+static int controller_refresh(void)
 {
     /* Full /dev/input/event0-31 scans are expensive. A node that is
      * genuinely absent must not turn each poll into an open+ioctl pass over
@@ -707,6 +883,7 @@ int backend_evdev_controller_connected(void)
             ioctl(evdev_fd, EVIOCGNAME(sizeof(probe_name)), probe_name) < 0) {
             /* Stale fd — drop it from the cache and re-scan */
             PLAYOS_LOG_W("input", "platform: controller fd stale, re-scanning");
+            controller_note_disconnected();
             node_fd_release(evdev_fd);
             evdev_fd = -1;
         }
@@ -717,8 +894,10 @@ int backend_evdev_controller_connected(void)
         if (now < controller_next_retry_us)
             return 0;
 
-        evdev_fd = open_controller();
+        int index = -1;
+        evdev_fd = open_controller(&index);
         if (evdev_fd < 0) {
+            controller_note_disconnected();
             PLAYOS_LOG_W("input", "platform: no controller device found "
                          "(scanned /dev/input/event0-31)");
             controller_next_retry_us = now + RESCAN_INTERVAL_US;
@@ -727,6 +906,7 @@ int backend_evdev_controller_connected(void)
 
         platform_detect_face_swap(evdev_fd);
         platform_resolve_remap(evdev_fd);
+        controller_note_connected(index, evdev_fd);
 
         /* Capture boot time on first connection */
         if (boot_time_us == 0) {
@@ -736,6 +916,9 @@ int backend_evdev_controller_connected(void)
         PLAYOS_LOG_I("input", "platform: controller connected (fd=%d)",
                      evdev_fd);
     }
+
+    controller_check_identity();
+    haptic_check_deadline();
 
     /* Best-effort re-scan of the two reserved-button nodes. These are
      * independent evdev streams on the ROG Ally (home + armoury crate),
@@ -774,7 +957,12 @@ int backend_evdev_controller_connected(void)
         }
     }
 
-    return 1;
+    return evdev_fd >= 0 ? 1 : 0;
+}
+
+int backend_evdev_controller_connected(void)
+{
+    return controller_refresh();
 }
 
 int backend_evdev_get_controller_state(PlayOSControllerState *state)
@@ -789,6 +977,7 @@ int backend_evdev_get_controller_state(PlayOSControllerState *state)
      * dropped and re-opened or the game keeps reading a dead fd forever. */
     if (drain_events()) {
         PLAYOS_LOG_W("input", "platform: controller device removed; reopening");
+        controller_note_disconnected();
         node_fd_release(evdev_fd);
         evdev_fd = -1;
         current_buttons = 0;
@@ -817,6 +1006,104 @@ int backend_evdev_get_controller_state(PlayOSControllerState *state)
         normalize_trigger(raw_axes[PLAYOS_AXIS_RIGHT_TRIGGER],
                           TRIGGER_MIN, trigger_max);
 
+    return 0;
+}
+
+/* ── Controller info/hotplug and haptics (Sprint 124) ─────────────── */
+
+int backend_evdev_haptics_supported(void)
+{
+    haptic_check_deadline();
+    if (!controller_refresh())
+        return 0;
+    if (!(controller_caps_state & PLAYOS_CONTROLLER_CAP_HAPTICS))
+        return 0;
+    return haptic_ensure_fd() >= 0 ? 1 : 0;
+}
+
+int backend_evdev_set_rumble(uint16_t strong, uint16_t weak,
+                             uint32_t duration_ms)
+{
+    struct ff_effect effect;
+    struct input_event ev;
+
+    if (duration_ms == 0)
+        return backend_evdev_stop_rumble();
+    if (duration_ms > PLAYOS_RUMBLE_MAX_DURATION_MS)
+        duration_ms = PLAYOS_RUMBLE_MAX_DURATION_MS;
+
+    haptic_check_deadline();
+    if (!controller_refresh())
+        return -ENODEV;
+    if (!(controller_caps_state & PLAYOS_CONTROLLER_CAP_HAPTICS))
+        return -ENOTSUP;
+
+    /* A new call replaces any active effect (stop/erase the old one). */
+    if (haptic_effect_id >= 0)
+        (void)haptic_stop_effect();
+    if (haptic_ensure_fd() < 0)
+        return -ENOTSUP;
+
+    memset(&effect, 0, sizeof(effect));
+    effect.type = FF_RUMBLE;
+    effect.id = -1;
+    effect.direction = 0;
+    effect.u.rumble.strong_magnitude = strong;
+    effect.u.rumble.weak_magnitude = weak;
+    effect.replay.length = (uint16_t)duration_ms;
+    effect.replay.delay = 0;
+    if (ioctl(haptic_fd, EVIOCSFF, &effect) < 0) {
+        (void)haptic_stop_effect();
+        return -EIO;
+    }
+
+    haptic_effect_id = effect.id;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = EV_FF;
+    ev.code = (uint16_t)effect.id;
+    ev.value = 1;
+    if (write(haptic_fd, &ev, sizeof(ev)) != (ssize_t)sizeof(ev)) {
+        (void)haptic_stop_effect();
+        return -EIO;
+    }
+    rumble_deadline_us = get_time_us() + (uint64_t)duration_ms * 1000u;
+    return 0;
+}
+
+int backend_evdev_stop_rumble(void)
+{
+    haptic_check_deadline();
+    if (!controller_refresh())
+        return -ENODEV;
+    if (!(controller_caps_state & PLAYOS_CONTROLLER_CAP_HAPTICS))
+        return -ENOTSUP;
+    if (haptic_effect_id < 0 && haptic_fd < 0)
+        return 0;
+    return haptic_stop_effect();
+}
+
+uint32_t backend_evdev_controller_generation(void)
+{
+    (void)controller_refresh();
+    return controller_generation_state;
+}
+
+int backend_evdev_get_controller_info(PlayOSControllerInfo *out)
+{
+    if (!out)
+        return -1;
+
+    memset(out, 0, sizeof(*out));
+    (void)controller_refresh();
+    haptic_check_deadline();
+
+    out->generation = controller_generation_state;
+    if (controller_connected_state) {
+        out->connected = 1;
+        evdev_copy_str(out->id, sizeof(out->id), controller_id_str);
+        evdev_copy_str(out->name, sizeof(out->name), controller_name_str);
+        out->capabilities = controller_caps_state;
+    }
     return 0;
 }
 

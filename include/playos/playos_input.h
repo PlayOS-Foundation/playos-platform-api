@@ -112,6 +112,84 @@ static inline int playos_input_button_down(const PlayOSControllerState *state,
     return (state->buttons & button) != 0u;
 }
 
+/* ── Controller identity, hotplug and haptics (Sprint 124, additive) ──────
+ *
+ * Games can query which controller is connected, react to hotplug through a
+ * monotonic generation counter, and drive rumble on controllers that report
+ * force feedback. The API never exposes raw evdev handles or node paths, and
+ * the sandbox keeps reserved/EC nodes out of reach through DAC.
+ */
+
+/** Maximum NUL-terminated controller id length (bus:vendor:product). */
+#define PLAYOS_CONTROLLER_ID_MAX       64
+
+/** Maximum NUL-terminated controller name length. */
+#define PLAYOS_CONTROLLER_NAME_MAX     128
+
+/** Controller capability bit: force-feedback rumble is available. */
+#define PLAYOS_CONTROLLER_CAP_HAPTICS  (1u << 0)
+
+/** Upper bound for a rumble pulse duration in milliseconds. */
+#define PLAYOS_RUMBLE_MAX_DURATION_MS  5000u
+
+/** Snapshot of the primary controller's identity and capabilities. */
+typedef struct {
+    int      connected;                         /**< 1 when a primary controller is connected */
+    char     id[PLAYOS_CONTROLLER_ID_MAX];      /**< "<bus>:<vendor>:<product>" lowercase hex, e.g. "0003:045e:028e"; "" if disconnected */
+    char     name[PLAYOS_CONTROLLER_NAME_MAX];  /**< controller name (evdev EVIOCGNAME, truncated/NUL-terminated); "" if disconnected */
+    uint32_t capabilities;                      /**< PLAYOS_CONTROLLER_CAP_* bitmask; 0 when disconnected */
+    uint32_t generation;                        /**< current hotplug generation */
+} PlayOSControllerInfo;
+
+/**
+ * Returns 1 when the primary controller reports force feedback and the
+ * library can open its writable haptic handle, 0 otherwise (including the
+ * stub backend). Never negative. Poll at most once per second.
+ */
+int playos_input_haptics_supported(void);
+
+/**
+ * Starts a bounded rumble pulse on the primary controller.
+ *
+ * @param[in] low          Low-frequency (strong) motor intensity, clamped 0..1.
+ * @param[in] high         High-frequency (weak) motor intensity, clamped 0..1.
+ * @param[in] duration_ms  Pulse length in milliseconds; 0 stops any active
+ *                         rumble (the intensities are still validated).
+ *                         Non-zero values clamp to 1..PLAYOS_RUMBLE_MAX_DURATION_MS.
+ * @return  0 accepted, -EINVAL for non-finite intensity, -ENOTSUP when
+ *          haptics/rumble is unavailable or the stub backend is active,
+ *          -ENODEV when no controller is connected, -EIO on evdev failure.
+ *          A new call replaces any active effect.
+ */
+int playos_input_set_rumble(float low, float high, uint32_t duration_ms);
+
+/**
+ * Stops and erases any active rumble effect.
+ *
+ * @return  0 when stopped or already idle, -ENOTSUP when haptics are
+ *          unavailable or on the stub backend, -ENODEV when no controller is
+ *          connected, -EIO on evdev failure.
+ */
+int playos_input_stop_rumble(void);
+
+/**
+ * Monotonic hotplug generation for the primary controller.
+ *
+ * Starts at 0 and increments on connect, disconnect, reconnect or identity
+ * change; never resets (compare with !=; wrap is allowed). The stub backend
+ * always returns 0.
+ */
+uint32_t playos_input_controller_generation(void);
+
+/**
+ * Fills *out with the current primary controller identity and capabilities.
+ *
+ * @param[out] out  Destination; filled even when disconnected (connected=0,
+ *                  empty id/name, capabilities=0, current generation).
+ * @return  0 on success, -1 only when out is NULL.
+ */
+int playos_input_get_controller_info(PlayOSControllerInfo *out);
+
 /* ── Text entry / on-screen keyboard (Sprint 17, ADR-0013) ────────────────
  *
  * A client asks for text; playos-overlay renders the keyboard and owns the

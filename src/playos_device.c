@@ -53,7 +53,14 @@
 #define DEVICE_PROFILE_PATH "/usr/share/playos/device-profile.json"
 #define DEVICE_PROFILE_MAX_BYTES 16384
 #define DEVICE_INPUT_COUNT 25
-#define DEVICE_CAP_COUNT 15
+#define DEVICE_CAP_COUNT 18
+
+/* Named indices for the required capabilities; the capability list order
+ * mirrors schemas/device-profile-v1.json and the exporter (Sprint 124). */
+enum {
+    DEVICE_CAP_INPUT_BASIC = 0,
+    DEVICE_CAP_DISPLAY_INFO = 5
+};
 
 /* ── Profile vocabulary (mirrors schemas/device-profile-v1.json) ───────── */
 
@@ -109,7 +116,10 @@ static const char *const CAPABILITY_IDS[DEVICE_CAP_COUNT] = {
     "power.battery_limit",
     "power.tdp",
     "wireless.bluetooth",
-    "system.overlay"
+    "system.overlay",
+    "input.haptics",
+    "input.hotplug",
+    "input.gyro"
 };
 
 /* Symbolic profile alias -> evdev code. "none" and node aliases (gamepad0,
@@ -763,8 +773,9 @@ static int parse_profile_json(const char *buf, size_t len,
                         if (jp_bool(&j, &bv) != 0)
                             return -1;
                         tmp.capability[idx] = (unsigned char)(bv ? 1 : 0);
-                        if (idx == 0 || idx == 5)
-                            required_caps |= (idx == 0) ? 1 : 2;
+                        if (idx == DEVICE_CAP_INPUT_BASIC ||
+                            idx == DEVICE_CAP_DISPLAY_INFO)
+                            required_caps |= (idx == DEVICE_CAP_INPUT_BASIC) ? 1 : 2;
                     } else {
                         if (jp_skip_value(&j, 1) != 0)
                             return -1;
@@ -853,8 +864,8 @@ static void install_fallback(struct playos_device_state *st)
     st->display_height = 1080;
     st->refresh_rate = 60;
     /* The required baseline contract only; no optional capabilities. */
-    st->capability[0] = 1; /* input.basic */
-    st->capability[5] = 1; /* display.info */
+    st->capability[DEVICE_CAP_INPUT_BASIC] = 1;   /* input.basic */
+    st->capability[DEVICE_CAP_DISPLAY_INFO] = 1;  /* display.info */
     st->action_count = 0;
 }
 
@@ -1097,6 +1108,11 @@ static int default_probe(const char *id)
         return playos__device_bluetooth_supported("/sys/class/bluetooth");
     if (strcmp(id, "system.overlay") == 0)
         return access("/usr/bin/playos-overlay", X_OK) == 0;
+    if (strcmp(id, "input.haptics") == 0)
+        return playos_input_haptics_supported();
+    if (strcmp(id, "input.hotplug") == 0)
+        return any_input_event_node();
+    /* input.gyro is declared/reserved; S124 exposes no gyro API. */
     return 0;
 }
 
@@ -1112,7 +1128,8 @@ static int capability_supported_index(int idx)
     if (g_device.valid)
         return g_device.capability[idx] ? 1 : 0;
     /* Fallback baseline only: required contract capabilities. */
-    return (idx == 0 || idx == 5) ? 1 : 0;
+    return (idx == DEVICE_CAP_INPUT_BASIC ||
+            idx == DEVICE_CAP_DISPLAY_INFO) ? 1 : 0;
 }
 
 /* ── Public API ────────────────────────────────────────────────────────── */

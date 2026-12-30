@@ -34,4 +34,12 @@ int backend_evdev_touch_supported(void);
  */
 int backend_evdev_get_touch_state(PlayOSTouchPoint *points, int max_points);
 
+/* Sprint 124: controller identity/hotplug and haptics. */
+int      backend_evdev_haptics_supported(void);
+int      backend_evdev_set_rumble(uint16_t strong, uint16_t weak,
+                                  uint32_t duration_ms);
+int      backend_evdev_stop_rumble(void);
+uint32_t backend_evdev_controller_generation(void);
+int      backend_evdev_get_controller_info(PlayOSControllerInfo *out);
+
 #endif /* BACKEND_EVDEV_H */

@@ -61,3 +61,12 @@ endif()
 add_executable(test_store test_store.c)
 target_link_libraries(test_store PRIVATE playos)
 add_test(NAME test_store COMMAND test_store)
+
+# Sprint 124: controller info/hotplug/haptics against the scriptable fake backend
+if(PLAYOS_BACKEND STREQUAL "stub" AND UNIX AND NOT APPLE)
+    add_executable(test_input test_input.c)
+    target_include_directories(test_input PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_compile_definitions(test_input PRIVATE PLAYOS_INPUT_TEST_HOOKS)
+    target_link_libraries(test_input PRIVATE playos)
+    add_test(NAME test_input COMMAND test_input)
+endif()

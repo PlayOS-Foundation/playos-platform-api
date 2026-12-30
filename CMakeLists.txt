@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.18)
 project(playos-platform-api
-    VERSION 0.10.0
+    VERSION 0.11.0
     DESCRIPTION "PlayOS public libplayos C ABI and engine adapters"
     LANGUAGES C CXX
 )
@@ -45,7 +45,7 @@ target_include_directories(playos PRIVATE ${PLAYOS_IPC_DIR})
 
 set_target_properties(playos PROPERTIES
     SOVERSION 0
-    VERSION   0.10.0
+    VERSION   0.11.0
     OUTPUT_NAME playos
 )
 
@@ -85,7 +85,7 @@ target_link_libraries(playos PRIVATE CURL::libcurl)
 # Host test-only seam: allow the stored API tests to run as a non-root user
 # (never enabled for device/evdev or test-less builds).
 if(PLAYOS_BUILD_TESTS AND PLAYOS_BACKEND STREQUAL "stub" AND UNIX AND NOT APPLE)
-    target_compile_definitions(playos PRIVATE PLAYOS_STORE_TEST_HOOKS)
+    target_compile_definitions(playos PRIVATE PLAYOS_STORE_TEST_HOOKS PLAYOS_INPUT_TEST_HOOKS)
 endif()
 
 # ── Install rules ───────────────────────────────────────────────────────────

@@ -26,6 +26,7 @@
 
 #include "backend_stub.h"
 
+#include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -249,4 +250,41 @@ backend_stub_get_touch_state(PlayOSTouchPoint *points, int max_points)
     (void)points;
     (void)max_points;
     return -1;
+}
+
+/* Sprint 124: the stub backend has no controller or haptics hardware. */
+int
+backend_stub_haptics_supported(void)
+{
+    return 0;
+}
+
+int
+backend_stub_set_rumble(uint16_t strong, uint16_t weak, uint32_t duration_ms)
+{
+    (void)strong;
+    (void)weak;
+    (void)duration_ms;
+    return -ENOTSUP;
+}
+
+int
+backend_stub_stop_rumble(void)
+{
+    return -ENOTSUP;
+}
+
+uint32_t
+backend_stub_controller_generation(void)
+{
+    return 0;
+}
+
+int
+backend_stub_get_controller_info(PlayOSControllerInfo *out)
+{
+    if (!out)
+        return -1;
+    memset(out, 0, sizeof(*out));
+    return 0;
 }

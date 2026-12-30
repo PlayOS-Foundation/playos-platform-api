@@ -284,12 +284,63 @@ static void test_bluetooth_probe(void)
     rmdir(dir);
 }
 
+static int s124_probe(const char *id)
+{
+    if (!id)
+        return 0;
+    return strcmp(id, "input.haptics") == 0 ||
+           strcmp(id, "input.hotplug") == 0;
+}
+
+static void test_s124_capabilities(void)
+{
+    const char *path = "/tmp/playos-test-device-s124.json";
+    static const char profile[] =
+        "{\"schema_version\":1,"
+        "\"device\":{\"id\":\"test-s124\",\"name\":\"S124\","
+        "\"targetType\":\"runtime-device\"},"
+        "\"input\":{},"
+        "\"display\":{\"default_width\":1280,\"default_height\":720,"
+        "\"refresh_rate\":90},"
+        "\"capabilities\":{\"input.basic\":true,\"display.info\":true,"
+        "\"input.haptics\":true,\"input.hotplug\":true,\"input.gyro\":true}}";
+
+    /* Fallback keeps only the required baseline capabilities. */
+    playos__device_reset();
+    assert(playos__device_load_path("/tmp/playos-no-such-s124-profile") == -1);
+    assert(playos_device_capability_supported("input.basic") == 1);
+    assert(playos_device_capability_supported("display.info") == 1);
+    assert(playos_device_capability_supported("input.haptics") == 0);
+    assert(playos_device_capability_supported("input.hotplug") == 0);
+    assert(playos_device_capability_supported("input.gyro") == 0);
+
+    write_file(path, profile);
+    playos__device_reset();
+    assert(playos__device_load_path(path) == 0);
+    assert(playos_device_capability_supported("input.haptics") == 1);
+    assert(playos_device_capability_supported("input.hotplug") == 1);
+    assert(playos_device_capability_supported("input.gyro") == 1);
+    assert(playos_device_capability_supported("input.unknown") == 0);
+
+    playos__device_set_probe_hook(s124_probe);
+    assert(playos_device_capability_probed("input.haptics") == 1);
+    assert(playos_device_capability_probed("input.hotplug") == 1);
+    assert(playos_device_capability_probed("input.gyro") == 0);
+    assert(playos_device_has_capability("input.haptics") == 1);
+    assert(playos_device_has_capability("input.hotplug") == 1);
+    assert(playos_device_has_capability("input.gyro") == 0);
+    playos__device_set_probe_hook(NULL);
+
+    unlink(path);
+}
+
 int main(void)
 {
     test_valid_profile();
     test_fallbacks();
     test_probe_helpers();
     test_bluetooth_probe();
+    test_s124_capabilities();
     playos__device_set_probe_hook(NULL);
     printf("PASS: device profile loader, capability merge, input mapping\n");
     return 0;

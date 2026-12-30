@@ -12,6 +12,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 #include "playos/playos_lifecycle.h"
+#include "playos_input_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -79,6 +80,7 @@ int playos_lifecycle_poll(PlayOSLifecycleEvent *event)
     if (event)
         *event = (PlayOSLifecycleEvent)byte;
     g_last_event = (PlayOSLifecycleEvent)byte;
+    playos__input_on_lifecycle(g_last_event);
     return 1;
 }
 
@@ -112,6 +114,7 @@ int playos_lifecycle_wait(PlayOSLifecycleEvent *event, int timeout_ms)
     if (event)
         *event = (PlayOSLifecycleEvent)byte;
     g_last_event = (PlayOSLifecycleEvent)byte;
+    playos__input_on_lifecycle(g_last_event);
     return 1;
 }
 
