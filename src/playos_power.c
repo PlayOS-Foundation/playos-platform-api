@@ -356,6 +356,68 @@ static int request_profile_over_ipc(const char *wire_name)
     return reply_is_accepted(reply, (size_t)n);
 }
 
+/* ── Quality recommendation (Sprint 125) ──────────────────────────────────── */
+
+int playos__quality_recommend(const PlayOSPowerInfo *info)
+{
+    int base;
+    int thermal_cap;
+    int battery_cap;
+    int result;
+
+    if (!info)
+        return (int)PLAYOS_QUALITY_BALANCED;
+
+    switch (info->active_profile) {
+    case PLAYOS_PERF_PERFORMANCE:
+        base = (int)PLAYOS_QUALITY_HIGH;
+        break;
+    case PLAYOS_PERF_POWER_SAVE:
+        base = (int)PLAYOS_QUALITY_LOW;
+        break;
+    case PLAYOS_PERF_BALANCED:
+    default:
+        base = (int)PLAYOS_QUALITY_BALANCED;
+        break;
+    }
+
+    switch (info->thermal_state) {
+    case PLAYOS_THERMAL_NORMAL:
+        thermal_cap = (int)PLAYOS_QUALITY_HIGH;
+        break;
+    case PLAYOS_THERMAL_WARM:
+        thermal_cap = (int)PLAYOS_QUALITY_BALANCED;
+        break;
+    case PLAYOS_THERMAL_HOT:
+    case PLAYOS_THERMAL_CRITICAL:
+    default:
+        thermal_cap = (int)PLAYOS_QUALITY_LOW;
+        break;
+    }
+
+    battery_cap = (int)PLAYOS_QUALITY_HIGH;
+    if (info->power_state == PLAYOS_POWER_STATE_ON_BATTERY) {
+        int pct = info->battery_percent;
+
+        if (pct < 0 || pct > 100) {
+            battery_cap = (int)PLAYOS_QUALITY_HIGH;
+        } else if (pct <= PLAYOS_QUALITY_BATTERY_LOW_PERCENT) {
+            battery_cap = (int)PLAYOS_QUALITY_LOW;
+        } else if (pct <= PLAYOS_QUALITY_BATTERY_MEDIUM_PERCENT) {
+            battery_cap = (int)PLAYOS_QUALITY_BALANCED;
+        } else {
+            battery_cap = (int)PLAYOS_QUALITY_HIGH;
+        }
+    }
+
+    result = base;
+    if (thermal_cap < result)
+        result = thermal_cap;
+    if (battery_cap < result)
+        result = battery_cap;
+    return result;
+}
+
 /* ── Public API ───────────────────────────────────────────────────────────── */
 
 int playos_power_get_info(PlayOSPowerInfo *info)
@@ -410,6 +472,20 @@ int playos_power_get_info(PlayOSPowerInfo *info)
     g_cached = *info;
     g_cached_valid = 1;
     g_cached_ms = monotonic_ms();
+    return 0;
+}
+
+int playos_power_get_quality_recommendation(PlayOSGameQuality *out)
+{
+    PlayOSPowerInfo info;
+
+    if (!out)
+        return -1;
+    if (playos_power_get_info(&info) != 0) {
+        *out = PLAYOS_QUALITY_BALANCED;
+        return 0;
+    }
+    *out = (PlayOSGameQuality)playos__quality_recommend(&info);
     return 0;
 }
 

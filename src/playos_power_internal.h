@@ -21,4 +21,8 @@ int playos__hwmon_name_is_cpu(const char *name);
 /* ACPI platform_profile wire value -> PlayOSPerfProfile, or -1 if unknown. */
 int playos__perf_profile_from_platform(const char *value);
 
+/* Pure classifier: PlayOSPowerInfo snapshot -> PlayOSGameQuality value.
+ * Does not touch sysfs/IPC; a NULL snapshot returns PLAYOS_QUALITY_BALANCED. */
+int playos__quality_recommend(const PlayOSPowerInfo *info);
+
 #endif /* PLAYOS_POWER_INTERNAL_H */
