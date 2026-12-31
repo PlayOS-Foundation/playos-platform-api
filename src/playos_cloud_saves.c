@@ -14,6 +14,7 @@
 #include "playos/playos_storage.h"
 
 #include <curl/curl.h>
+#include <dirent.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -1140,30 +1141,130 @@ static int sv_store_begin(struct sv_store *st, char *ticket, size_t tsz,
     return 0;
 }
 
+static int sv_index_save(const struct sv_store *st, struct sv_index *idx);
+
+static int sv_timespec_gt(const struct timespec *a, const struct timespec *b)
+{
+    if (a->tv_sec != b->tv_sec)
+        return a->tv_sec > b->tv_sec;
+    return a->tv_nsec > b->tv_nsec;
+}
+
+/* Recover slots whose .bin exists when index.json is missing/unparseable. */
+static int sv_recover_orphans(const struct sv_store *st, struct sv_index *idx)
+{
+    DIR *d = opendir(st->dir);
+    if (!d)
+        return 0;
+    int changed = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        size_t n = strlen(e->d_name);
+        if (n <= 4 || strcmp(e->d_name + n - 4, ".bin") != 0)
+            continue;
+        char slot[SV_SLOT_BUF];
+        if (n - 4 >= sizeof(slot))
+            continue;
+        memcpy(slot, e->d_name, n - 4);
+        slot[n - 4] = '\0';
+        if (!sv_valid_name(slot) || index_find(idx, slot))
+            continue;
+        char path[1024];
+        if (sv_path(path, sizeof(path), st->dir, e->d_name) != 0)
+            continue;
+        struct stat sb;
+        if (stat(path, &sb) != 0 || (unsigned long long)sb.st_size > SV_MAX_BYTES)
+            continue;
+        size_t plen = 0;
+        char *data = sv_read_file(path, &plen, SV_MAX_BYTES);
+        if (!data)
+            continue;
+        struct sv_slot_local *sl = index_add(idx, slot);
+        if (!sl) {
+            free(data);
+            continue;
+        }
+        sv_sha256_hex(data, plen, sl->sha256);
+        sl->size = (unsigned long long)plen;
+        sl->version = 0;
+        sl->pending = 1;
+        sl->conflict = 0;
+        sl->conflict_version = 0;
+        sl->conflict_sha256[0] = '\0';
+        sl->updated_at = (long)sb.st_mtime;
+        free(data);
+        changed = 1;
+    }
+    closedir(d);
+    return changed;
+}
+
 static int sv_index_load(const struct sv_store *st, struct sv_index *idx)
 {
     index_init(idx);
+    int changed = 0;
     size_t len = 0;
     char *buf = sv_read_file(st->index_path, &len, SV_INDEX_MAX);
+    int parsed = 0;
     if (buf) {
-        if (index_parse(buf, len, idx) != 0)
+        if (index_parse(buf, len, idx) == 0)
+            parsed = 1;
+        else
             index_init(idx);
         free(buf);
     }
     if (!idx->title[0])
         sv_copy(idx->title, sizeof(idx->title), st->title);
-    /* Drop index entries whose payload file is missing. */
-    for (int i = 0; i < idx->nslots; ) {
-        char path[1024], leaf[SV_SLOT_BUF + 8];
-        snprintf(leaf, sizeof(leaf), "%s.bin", idx->slots[i].slot);
-        if (sv_path(path, sizeof(path), st->dir, leaf) != 0 ||
-            access(path, F_OK) != 0) {
-            for (int k = i; k + 1 < idx->nslots; k++)
-                idx->slots[k] = idx->slots[k + 1];
-            idx->nslots--;
-        } else {
+    if (!parsed) {
+        /* Missing/unparseable index: recover any existing payload files. */
+        changed = sv_recover_orphans(st, idx);
+    } else {
+        struct stat isb;
+        int have_index_stat = (stat(st->index_path, &isb) == 0);
+        /* Drop missing payloads; detect payload/index mismatch after a crash
+         * between the payload rename and the index rename. */
+        for (int i = 0; i < idx->nslots; ) {
+            char path[1024], leaf[SV_SLOT_BUF + 8];
+            snprintf(leaf, sizeof(leaf), "%s.bin", idx->slots[i].slot);
+            struct stat psb;
+            if (sv_path(path, sizeof(path), st->dir, leaf) != 0 ||
+                stat(path, &psb) != 0) {
+                for (int k = i; k + 1 < idx->nslots; k++)
+                    idx->slots[k] = idx->slots[k + 1];
+                idx->nslots--;
+                changed = 1;
+                continue;
+            }
+            int suspicious = ((unsigned long long)psb.st_size != idx->slots[i].size);
+            if (!suspicious && have_index_stat &&
+                sv_timespec_gt(&psb.st_mtim, &isb.st_mtim))
+                suspicious = 1;
+            if (suspicious && (unsigned long long)psb.st_size <= SV_MAX_BYTES) {
+                size_t plen = 0;
+                char *data = sv_read_file(path, &plen, SV_MAX_BYTES);
+                if (data) {
+                    char sha[65];
+                    sv_sha256_hex(data, plen, sha);
+                    if (strcmp(sha, idx->slots[i].sha256) != 0 ||
+                        (unsigned long long)plen != idx->slots[i].size) {
+                        sv_copy(idx->slots[i].sha256, sizeof(idx->slots[i].sha256), sha);
+                        idx->slots[i].size = (unsigned long long)plen;
+                        idx->slots[i].updated_at = (long)psb.st_mtime;
+                        idx->slots[i].pending = 1;
+                        idx->slots[i].conflict = 0;
+                        idx->slots[i].conflict_version = 0;
+                        idx->slots[i].conflict_sha256[0] = '\0';
+                        changed = 1;
+                    }
+                    free(data);
+                }
+            }
             i++;
         }
+    }
+    if (changed) {
+        sv_copy(idx->title, sizeof(idx->title), st->title);
+        (void)sv_index_save(st, idx);
     }
     return 0;
 }

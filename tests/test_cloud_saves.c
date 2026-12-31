@@ -449,6 +449,15 @@ static void write_file(const char *path, const char *data)
     fclose(f);
 }
 
+static void write_bin(const char *path, const void *data, size_t len)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        return;
+    (void)fwrite(data, 1, len, f);
+    fclose(f);
+}
+
 static void read_file(const char *path, char *buf, size_t sz)
 {
     buf[0] = '\0';
@@ -700,6 +709,63 @@ int main(void)
     (void)is_error;
 
     stop_mock(&m);
+
+    /* 4. Local crash/fault recovery (offline, deterministic on-disk states). */
+    char savesdir[640], opath[700], cpath[700], tpath[720];
+    snprintf(savesdir, sizeof(savesdir),
+             "%s/playos/profiles/default/saves/com.example.cloud-demo/"
+             ".playos/cloud/saves", g_root);
+    snprintf(opath, sizeof(opath), "%s/orphan.bin", savesdir);
+    snprintf(cpath, sizeof(cpath), "%s/crash.bin", savesdir);
+    write_bin(opath, "orphan-data", 11);
+    unlink(g_index);
+    out = NULL;
+    CHECK(playos_cloud_save_list(NULL, &out, &len) == 0 && out &&
+          strstr(out, "\"slot\":\"orphan\"") &&
+          strstr(out, "\"version\":0") && strstr(out, "\"pending\":true"),
+          "missing index recovers orphan .bin slot");
+    free(out);
+    out = NULL;
+    CHECK(playos_cloud_save_download("orphan", &out, &len) == 0 && out &&
+          strstr(out, "\"payload_base64\":\"b3JwaGFuLWRhdGE=\""),
+          "recovered orphan payload readable");
+    free(out);
+
+    CHECK(playos_cloud_save_upload("crash", "old", 3, NULL, NULL) == 0,
+          "crash slot seeded");
+    write_bin(cpath, "newer-data", 10);
+    out = NULL;
+    CHECK(playos_cloud_save_list(NULL, &out, &len) == 0 && out &&
+          strstr(out, "\"slot\":\"crash\"") &&
+          strstr(out, "\"size\":10") && strstr(out, "\"pending\":true"),
+          "payload newer/size mismatch recovered as pending");
+    free(out);
+    out = NULL;
+    CHECK(playos_cloud_save_download("crash", &out, &len) == 0 && out &&
+          strstr(out, "\"payload_base64\":\"bmV3ZXItZGF0YQ==\""),
+          "recovered crash payload readable");
+    free(out);
+
+    write_file(g_index, "{");
+    out = NULL;
+    CHECK(playos_cloud_save_list(NULL, &out, &len) == 0 && out &&
+          strstr(out, "\"slot\":\"crash\"") &&
+          strstr(out, "\"slot\":\"orphan\""),
+          "truncated index recovers existing payloads");
+    free(out);
+
+    snprintf(tpath, sizeof(tpath), "%s/crash.bin.tmp", savesdir);
+    write_file(tpath, "partial-tmp");
+    snprintf(tpath, sizeof(tpath), "%s/index.json.tmp", savesdir);
+    write_file(tpath, "garbage");
+    out = NULL;
+    CHECK(playos_cloud_save_list(NULL, &out, &len) == 0 && out &&
+          strstr(out, "\"slot\":\"crash\""),
+          "leftover .tmp files ignored");
+    free(out);
+    CHECK(playos_cloud_save_upload("after-tmp", "x", 1, NULL, NULL) == 0,
+          "upload after leftover .tmp succeeds");
+
     printf(failures ? "FAILURES: %d\n" : "ALL CLOUD SAVE TESTS PASSED\n", failures);
     return failures ? 1 : 0;
 }
