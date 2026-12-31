@@ -54,6 +54,9 @@ static int caller_trusted(void)
 static const char *store_data_dir(void)
 {
     const char *d = getenv("PLAYOS_STORE_DATA_DIR");
+    if (d && d[0])
+        return d;
+    d = getenv("PLAYOS_DATA_DIR");
     return (d && d[0]) ? d : "/data";
 }
 

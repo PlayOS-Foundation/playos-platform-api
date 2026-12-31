@@ -38,12 +38,19 @@ static int  g_paths_initialized = 0;
  */
 static const char *storage_root(void)
 {
-#ifdef PLAYOS_BACKEND_STUB
     static char root[384];
 
     if (root[0] != '\0')
         return root;
 
+    /* Sprint 135: PLAYOS_DATA_DIR overrides the root in every build (the
+     * desktop-hosted session points it at the session data tree). */
+    const char *data_dir = getenv("PLAYOS_DATA_DIR");
+    if (data_dir && data_dir[0] != '\0') {
+        snprintf(root, sizeof(root), "%s", data_dir);
+        return root;
+    }
+#ifdef PLAYOS_BACKEND_STUB
     const char *base = getenv("XDG_DATA_HOME");
     if (base && base[0] != '\0') {
         snprintf(root, sizeof(root), "%s/playos", base);

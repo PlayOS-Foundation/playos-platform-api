@@ -32,7 +32,15 @@
  */
 #define PLAYOS_IPC_MAGIC          0x504C4F53U /* "PLOS" */
 #define PLAYOS_IPC_PROTOCOL_VERSION 1
-#define PLAYOS_IPC_CONTROL_SOCK   "/run/playos/control.sock"
+#define PLAYOS_IPC_CONTROL_SOCK_DEFAULT "/run/playos/control.sock"
+
+/* Sprint 135: control.sock honours PLAYOS_RUNTIME_DIR (default /run/playos). */
+static void
+control_sock_path(char *out, size_t n)
+{
+    const char *dir = getenv("PLAYOS_RUNTIME_DIR");
+    snprintf(out, n, "%s/control.sock", (dir && dir[0]) ? dir : "/run/playos");
+}
 #define PLAYOS_IPC_TYPE_SET_PERF_PROFILE "SetPerfProfile"
 
 /* ── 1-second result cache (monotonic) ────────────────────────────────────── */
@@ -334,7 +342,7 @@ static int request_profile_over_ipc(const char *wire_name)
 
     memset(&addr, 0, sizeof(addr));
     addr.sun_family = AF_UNIX;
-    snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", PLAYOS_IPC_CONTROL_SOCK);
+    control_sock_path(addr.sun_path, sizeof(addr.sun_path));
 
     if (connect(fd, (const struct sockaddr *)&addr, (socklen_t)sizeof(addr)) != 0) {
         int saved = errno;

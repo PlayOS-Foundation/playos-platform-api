@@ -11,6 +11,7 @@
 #include "playos/playos_logging.h"
 #include <stdio.h>
 #include <stdarg.h>
+#include <stdlib.h>
 #include <time.h>
 
 static const char *level_string(PlayOSLogLevel level)
@@ -45,7 +46,13 @@ void playos_log(PlayOSLogLevel level, const char *tag, const char *fmt, ...)
 
 void playos_log_crash_marker(const char *reason)
 {
-    FILE *f = fopen("/data/log/crash_marker", "a");
+    char path[512];
+    {
+        const char *dir = getenv("PLAYOS_DATA_DIR");
+        snprintf(path, sizeof(path), "%s/log/crash_marker",
+                 (dir && dir[0]) ? dir : "/data");
+    }
+    FILE *f = fopen(path, "a");
     if (!f)
         return;
 

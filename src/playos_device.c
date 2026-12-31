@@ -19,6 +19,7 @@
 #include <dirent.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -919,8 +920,19 @@ int playos__device_load_path(const char *path)
 
 static void ensure_loaded(void)
 {
-    if (!g_device.loaded)
-        (void)playos__device_load_path(DEVICE_PROFILE_PATH);
+    if (g_device.loaded)
+        return;
+    /* Sprint 135: optional PLAYOS_DEVICE_PROFILE path override lets a
+     * desktop-hosted session simulate a target device profile. */
+    {
+        const char *ov = getenv("PLAYOS_DEVICE_PROFILE");
+        if (ov && ov[0]) {
+            if (playos__device_load_path(ov) == 0)
+                return;
+            /* Fall through to the shipped profile if the override is bad. */
+        }
+    }
+    (void)playos__device_load_path(DEVICE_PROFILE_PATH);
 }
 
 void playos__device_set_probe_hook(int (*hook)(const char *id))
