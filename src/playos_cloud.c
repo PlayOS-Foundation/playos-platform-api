@@ -24,8 +24,8 @@
 
 #include "playos_internal.h"
 
-#define CLOUD_HTTP_WRITE_TIMEOUT_MS 2000
-#define CLOUD_HTTP_READ_TIMEOUT_MS  5000
+#define CLOUD_HTTP_WRITE_TIMEOUT_MS 10000
+#define CLOUD_HTTP_READ_TIMEOUT_MS  10000
 #define CLOUD_JSON_MAX              16384
 
 static int valid_slug(const char *s)
