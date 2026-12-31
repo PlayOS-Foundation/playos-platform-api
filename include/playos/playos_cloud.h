@@ -60,6 +60,104 @@ int playos_cloud_shell_get(const char *profile_id, const char *service,
                            const char *title, const char *path,
                            char **json_out, size_t *len);
 
+/* ── Cloud saves (Sprint 127, additive) ──────────────────────────────────
+ *
+ * Versioned save slots, local-first: state is written under
+ * <saves_path>/.playos/cloud/saves/ before any network call. The cloud is a
+ * sync store keyed by verified ticket claims (tenant, account, title, slot);
+ * the local profile is implicit through the per-profile account binding.
+ * Slot names and prefixes match ^[a-z0-9][a-z0-9._-]{0,63}$; payloads are
+ * opaque bytes capped at PLAYOS_CLOUD_SAVE_MAX_BYTES (4 MiB) with at most
+ * PLAYOS_CLOUD_SAVE_MAX_SLOTS (32) local slots.
+ */
+
+/** Maximum save slot / prefix length in characters. */
+#define PLAYOS_CLOUD_SAVE_SLOT_MAX      64u
+
+/** Maximum save payload size per slot (decoded bytes). */
+#define PLAYOS_CLOUD_SAVE_MAX_BYTES     (4u * 1024u * 1024u)
+
+/** Maximum number of save slots per game/profile. */
+#define PLAYOS_CLOUD_SAVE_MAX_SLOTS     32u
+
+/** Cloud service / ticket audience used for saves. */
+#define PLAYOS_CLOUD_SAVE_SERVICE       "saves"
+
+/**
+ * List save slots, optionally filtered by prefix.
+ *
+ * Online: merges the service listing with local pending/conflict state.
+ * Offline/unlinked: returns the local slot index with "offline":true.
+ * JSON: {"title","offline":bool,"count":N,"slots":[{"slot","version",
+ * "sha256","size","updated_at","local":bool,"pending":bool,"conflict":bool}]}.
+ *
+ * @param[in]  slot_prefix  NULL/"" for all slots, or a valid slot prefix.
+ * @param[out] json_out     malloc'd JSON result (caller frees); may be NULL.
+ * @param[out] len          Result byte length.
+ * @return 0 on success (including offline), or negative errno.
+ */
+int playos_cloud_save_list(const char *slot_prefix, char **json_out, size_t *len);
+
+/**
+ * Upload a save slot (local-first, bounded pulse-free synchronous call).
+ *
+ * The payload is written atomically locally before the network attempt.
+ * Online success returns 0 with {"slot","status":"synced",...}; offline or
+ * transport failure returns 0 with {"slot","status":"queued",...,"pending":
+ * true,"offline":true}; a stale base version returns -EEXIST with a JSON
+ * conflict describing the server copy while preserving the local payload.
+ *
+ * @param[in]  slot      Slot name (validated).
+ * @param[in]  data      Payload bytes (may be NULL only when len == 0).
+ * @param[in]  len       Payload length; > PLAYOS_CLOUD_SAVE_MAX_BYTES → -EFBIG.
+ * @param[out] json_out  malloc'd JSON result (caller frees); may be NULL.
+ * @param[out] json_len  Result byte length.
+ * @return 0 (synced or queued), -EEXIST (conflict), -EINVAL, -EFBIG, -ENOSPC,
+ *         -EIO, -ENOTSUP when no saves path/title is available, -ENOMEM.
+ */
+int playos_cloud_save_upload(const char *slot, const void *data, size_t len,
+                             char **json_out, size_t *json_len);
+
+/**
+ * Download a save slot and update the local copy.
+ *
+ * Online 200 verifies size/sha256, preserves any dirty/conflicting local
+ * payload (conflicts/<slot>.local.bin + previous_local_base64), replaces the
+ * local file and returns metadata+payload. Offline returns the local copy with
+ * "offline":true, or -ENOENT when no local copy exists.
+ *
+ * @param[in]  slot      Slot name (validated).
+ * @param[out] json_out  malloc'd JSON result (caller frees); may be NULL.
+ * @param[out] json_len  Result byte length.
+ * @return 0, -ENOENT, -EINVAL, -EIO (integrity mismatch), -ENOTSUP, -ENOMEM.
+ */
+int playos_cloud_save_download(const char *slot, char **json_out, size_t *json_len);
+
+/**
+ * Delete a save slot (local-first with base-version safety).
+ *
+ * Removes the local slot and queues a tombstone when offline. Online DELETE
+ * uses the known base version: 409 conflict returns -EEXIST (server copy is
+ * retained; local deletion stands); other network failures queue and return 0.
+ *
+ * @param[in] slot  Slot name (validated).
+ * @return 0 (deleted/queued), -EEXIST (conflict), -EINVAL, -EIO, -ENOTSUP.
+ */
+int playos_cloud_save_delete(const char *slot);
+
+/**
+ * Flush queued save uploads and deletes when online.
+ *
+ * Processes tombstones then pending slots in sorted order. Version conflicts
+ * are recorded as local conflict state (not auto-retried) and counted.
+ * JSON: {"synced":N,"conflicts":N,"pending":N,"offline":bool}.
+ *
+ * @param[out] json_out  malloc'd JSON result (caller frees); may be NULL.
+ * @param[out] json_len  Result byte length.
+ * @return 0 (including offline), or negative errno for local failures/-ENOTSUP.
+ */
+int playos_cloud_save_sync(char **json_out, size_t *json_len);
+
 #ifdef __cplusplus
 }
 #endif

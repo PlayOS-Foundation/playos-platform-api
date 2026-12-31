@@ -56,6 +56,10 @@ if(PLAYOS_BACKEND STREQUAL "stub" AND UNIX AND NOT APPLE)
     add_executable(test_cloud test_cloud.c)
     target_link_libraries(test_cloud PRIVATE playos)
     add_test(NAME test_cloud COMMAND test_cloud)
+
+    add_executable(test_cloud_saves test_cloud_saves.c)
+    target_link_libraries(test_cloud_saves PRIVATE playos)
+    add_test(NAME test_cloud_saves COMMAND test_cloud_saves)
 endif()
 
 add_executable(test_store test_store.c)
