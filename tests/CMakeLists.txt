@@ -40,6 +40,11 @@ if(PLAYOS_BACKEND STREQUAL "stub" AND UNIX AND NOT APPLE)
     add_executable(test_storage_env test_storage_env.c)
     target_link_libraries(test_storage_env PRIVATE playos)
     add_test(NAME test_storage_env COMMAND test_storage_env)
+
+    # Sprint 140: removable SD card path + mount-point detection.
+    add_executable(test_storage_removable test_storage_removable.c)
+    target_link_libraries(test_storage_removable PRIVATE playos)
+    add_test(NAME test_storage_removable COMMAND test_storage_removable)
 endif()
 
 add_executable(test_account test_account.c)

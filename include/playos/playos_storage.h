@@ -113,6 +113,17 @@ int playos_storage_atomic_write(const char *path, const void *data, size_t len);
  */
 const char *playos_storage_get_games_path(void);
 
+/**
+ * Path to the mounted removable SD card, or NULL when no card is mounted.
+ *
+ * playos-init mounts an inserted card read-only at the fixed path
+ * /run/media/sdcard (Sprint 140). Sandboxed games may read it (read-only).
+ * The path is independent of the data root and PLAYOS_DATA_DIR.
+ *
+ * @return  "/run/media/sdcard" while a card is mounted, NULL otherwise.
+ */
+const char *playos_storage_get_removable_path(void);
+
 #ifdef __cplusplus
 }
 #endif

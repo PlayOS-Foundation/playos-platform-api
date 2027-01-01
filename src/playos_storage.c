@@ -185,6 +185,33 @@ const char *playos_storage_get_games_path(void)
     return g_games_path;
 }
 
+/* True when `path` is a directory on a different device than `parent`,
+ * i.e. something is mounted on it. Exposed for host tests. */
+int playos__storage_is_mount_point(const char *path, const char *parent)
+{
+    struct stat dir_st, parent_st;
+
+    if (!path || !parent)
+        return 0;
+    if (stat(path, &dir_st) != 0 || !S_ISDIR(dir_st.st_mode))
+        return 0;
+    if (stat(parent, &parent_st) != 0)
+        return 0;
+    return dir_st.st_dev != parent_st.st_dev;
+}
+
+const char *playos_storage_get_removable_path(void)
+{
+    /* Sprint 140: fixed read-only card mount owned by playos-init. The
+     * device/session roots do not move it; a path that is not a mount point
+     * (no card, or the empty directory left behind) returns NULL. */
+    static const char path[] = "/run/media/sdcard";
+
+    if (!playos__storage_is_mount_point(path, "/run/media"))
+        return NULL;
+    return path;
+}
+
 const char *playos_storage_get_profile_id(void)
 {
     const char *pid = getenv("PLAYOS_PROFILE_ID");

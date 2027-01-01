@@ -9,7 +9,7 @@
 #define PLAYOS_H
 
 #define PLAYOS_API_VERSION_MAJOR  0
-#define PLAYOS_API_VERSION_MINOR  12
+#define PLAYOS_API_VERSION_MINOR  13
 #define PLAYOS_API_VERSION_PATCH  0
 
 /** Integer ABI version. Increment on breaking changes. */
