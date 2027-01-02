@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_gamepad_db.c — Sprint 13.6 host test for the embedded controller DB.
  *
  * Verifies:

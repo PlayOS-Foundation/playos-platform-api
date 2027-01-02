@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /*
  * 02_input_and_lifecycle.c — poll lifecycle + read controller state
  *

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Minimal bounded JSON DOM for libplayos store client (Sprint 24, internal). */
 #ifndef PLAYOS_STORE_JSON_H
 #define PLAYOS_STORE_JSON_H

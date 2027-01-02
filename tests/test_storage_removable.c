@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /*
  * test_storage_removable.c — Sprint 140 removable card path.
  *

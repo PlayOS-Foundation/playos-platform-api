@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Host tests for the Sprint 25 account transport (framing + API mapping). */
 #define _GNU_SOURCE
 #include "playos/playos_account.h"

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /*
  * test_storage_env.c — init-supplied PLAYOS_SAVE_PATH/CACHE_PATH win.
  */

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Internal helpers shared by libplayos sources (not installed). */
 #ifndef PLAYOS_INTERNAL_H
 #define PLAYOS_INTERNAL_H

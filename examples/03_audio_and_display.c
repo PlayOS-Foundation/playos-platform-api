@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /*
  * 03_audio_and_display.c — audio state/volume + display info/brightness
  *

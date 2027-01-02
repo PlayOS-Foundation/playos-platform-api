@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* test_store.c — host tests for playos_store.h (Sprint 24) */
 #include "playos/playos_store.h"
 

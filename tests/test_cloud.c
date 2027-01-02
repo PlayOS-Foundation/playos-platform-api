@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /*
  * test_cloud.c — Sprint 112 libplayos cloud services.
  *

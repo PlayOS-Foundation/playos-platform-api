@@ -57,3 +57,7 @@ ctest --test-dir build
 ## Documentation
 
 Full API reference: [`playos-spec/platform-api.md`](https://github.com/PlayOS-Foundation/playos-spec/blob/main/platform-api.md)
+
+## License
+
+Licensed under **MIT** — see [`LICENSE`](LICENSE): No third-party code is bundled; see NOTICE.

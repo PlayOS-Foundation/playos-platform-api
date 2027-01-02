@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /*
  * test_storage.c — Sprint 21 profile-aware storage paths.
  *

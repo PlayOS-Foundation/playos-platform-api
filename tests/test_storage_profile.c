@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /*
  * test_storage_profile.c — fresh-process save/cache derivation from
  * PLAYOS_PROFILE_ID (the getters cache once per process).
